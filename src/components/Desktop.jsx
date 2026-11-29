@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { BookOpen, Trophy, ListChecks, Code2, ShieldCheck, Search, LayoutGrid, Power, Bell } from 'lucide-react';
+import { BookOpen, Trophy, ListChecks, Code2, ShieldCheck, Search, LayoutGrid, Power, X, Bell } from 'lucide-react';
 import Window from './Window';
 import './Desktop.css';
 import Problems from '../pages/Problems';
@@ -385,12 +385,17 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
             <Search className="start-menu-search-icon" size={18} />
             <input
               ref={startSearchRef}
-              type="search"
+              type="text"
               placeholder={t('desktop.search')}
               value={startSearch}
               onChange={(event) => setStartSearch(event.target.value)}
               aria-label={t('desktop.search')}
             />
+            {startSearch && (
+              <button type="button" className="start-menu-clear" onClick={() => setStartSearch('')} aria-label={t('desktop.clearSearch')}>
+                <X size={16} />
+              </button>
+            )}
           </div>
           <div className="start-menu-content">
             {!startSearch.trim() ? (
