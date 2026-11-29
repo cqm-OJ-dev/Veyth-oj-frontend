@@ -13,7 +13,7 @@ import UserAvatar from '../UserAvatar';
 import NotificationCenter from './NotificationCenter';
 import LanguageToggle from './LanguageToggle';
 import { useLanguage } from '../context/languageContext';
-import { listProblems, listSubmissions, normalizeSubmissionStatus } from '../services/judgeService';
+import { normalizeSubmissionStatus, searchContent } from '../services/judgeService';
 import { getUnreadNotificationCount } from '../services/notificationService';
 import wallpaper from "../assets/wallpaper.jpg";
 
@@ -61,7 +61,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const [zBase, setZBase] = useState(100);
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [startSearch, setStartSearch] = useState('');
-  const [searchResults, setSearchResults] = useState({ apps: [], problems: [], submissions: [] });
+  const [searchResults, setSearchResults] = useState({ apps: [], problems: [], submissions: [], contests: [] });
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -111,7 +111,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     });
   };
 
-  const openApp = (appKey) => {
+  const openApp = (appKey, props = {}) => {
     const app = APP_LIST.find(a => a.key === appKey);
     if (!app && appKey !== 'admin') return;
     const Component = app ? app.component : Admin;
@@ -122,7 +122,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     } else if (appKey === 'submissions') {
       wrappedComponent = (props) => <Component {...props} onOpenSubmission={openSubmission} onOpenProblem={openProblem} />;
     }
-    createWindow({ key: appKey, title, Component: wrappedComponent });
+    createWindow({ key: appKey, title, Component: wrappedComponent, props });
   };
 
   const closeStartMenu = () => {
@@ -135,6 +135,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     if (kind === 'app') openApp(item.key);
     if (kind === 'problem') openProblem(item.id ?? item.problem_id);
     if (kind === 'submission') openSubmission(item.id ?? item.submission_id);
+    if (kind === 'contest') openApp('contests', { initialContestId: item.id });
   };
 
   const focusWindow = useCallback((id) => setWindows(w => w.map(win => win.id === id ? { ...win, z: zBase + 1, minimized: false } : win)), [zBase]);
@@ -174,7 +175,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   useEffect(() => {
     if (!isStartOpen) {
       setStartSearch('');
-      setSearchResults({ apps: [], problems: [], submissions: [] });
+      setSearchResults({ apps: [], problems: [], submissions: [], contests: [] });
       setSearchLoading(false);
       setSearchError(false);
       return undefined;
@@ -187,7 +188,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   useEffect(() => {
     const query = startSearch.trim().toLocaleLowerCase();
     if (!isStartOpen || !query) {
-      setSearchResults({ apps: [], problems: [], submissions: [] });
+      setSearchResults({ apps: [], problems: [], submissions: [], contests: [] });
       setSearchLoading(false);
       setSearchError(false);
       return undefined;
@@ -198,34 +199,27 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     setSearchError(false);
     const apps = [...APP_LIST, ...(currentUser?.is_staff ? [ADMIN_APP] : [])]
       .filter((app) => `${t(app.i18n)} ${app.key}`.toLocaleLowerCase().includes(query));
-    setSearchResults({ apps, problems: [], submissions: [] });
+    setSearchResults({ apps, problems: [], submissions: [], contests: [] });
     const timer = window.setTimeout(async () => {
-      const [problemResponse, submissionResponse] = await Promise.allSettled([
-        listProblems(),
-        currentUser ? listSubmissions() : Promise.resolve([])
-      ]);
+      let contentResults;
+      try {
+        contentResults = await searchContent(startSearch.trim());
+      } catch {
+        if (!active) return;
+        setSearchResults({ apps, problems: [], submissions: [], contests: [] });
+        setSearchError(true);
+        setSearchLoading(false);
+        return;
+      }
       if (!active) return;
 
-      const problems = problemResponse.status === 'fulfilled'
-        ? normalizeList(problemResponse.value, 'problems').filter((problem) => (
-          `${problem.title || ''} ${problem.difficulty || ''} ${problem.id ?? problem.problem_id ?? ''}`
-            .toLocaleLowerCase().includes(query)
-        ))
-        : [];
-      const submissions = submissionResponse.status === 'fulfilled'
-        ? normalizeList(submissionResponse.value, 'submissions').filter((submission) => {
-          const problemId = submission.problem_id ?? submission.problem?.id ?? '';
-          const status = normalizeSubmissionStatus(submission.status) || '';
-          const translatedStatus = t(`status.${status}`);
-          return String(problemId).toLocaleLowerCase().includes(query)
-            || String(status).toLocaleLowerCase().includes(query)
-            || (translatedStatus !== `status.${status}` && translatedStatus.toLocaleLowerCase().includes(query));
-        })
-        : [];
-
-      setSearchResults({ apps, problems, submissions });
-      setSearchError(problemResponse.status === 'rejected'
-        || (currentUser && submissionResponse.status === 'rejected'));
+      setSearchResults({
+        apps,
+        problems: normalizeList(contentResults, 'problems'),
+        submissions: currentUser ? normalizeList(contentResults, 'submissions') : [],
+        contests: normalizeList(contentResults, 'contests')
+      });
+      setSearchError(false);
       setSearchLoading(false);
     }, 250);
 
@@ -447,6 +441,23 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
                     ))}
                   </section>
                 )}
+                {!!searchResults.contests.length && (
+                  <section className="start-menu-result-section">
+                    <h3>{t('desktop.contestsResults')}</h3>
+                    {searchResults.contests.slice(0, 5).map((contest) => (
+                      <button key={contest.id} className="start-menu-result" onClick={() => openSearchResult('contest', contest)}>
+                        <span className="start-menu-result-icon icon-amber"><Trophy size={19} /></span>
+                        <span className="start-menu-result-copy">
+                          <strong>{contest.title}</strong>
+                          <small>
+                            {contest.status && (t(`contests.${String(contest.status).toLowerCase()}`) || contest.status)}
+                            {contest.start_time && ` · ${new Date(contest.start_time).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US')}`}
+                          </small>
+                        </span>
+                      </button>
+                    ))}
+                  </section>
+                )}
                 {!!searchResults.submissions.length && (
                   <section className="start-menu-result-section">
                     <h3>{t('desktop.submissionsResults')}</h3>
@@ -466,7 +477,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
                     })}
                   </section>
                 )}
-                {!searchLoading && !searchResults.apps.length && !searchResults.problems.length && !searchResults.submissions.length && (
+                {!searchLoading && !searchResults.apps.length && !searchResults.problems.length && !searchResults.submissions.length && !searchResults.contests.length && (
                   <div className="start-menu-hint">{t('desktop.noSearchResults')}</div>
                 )}
               </div>

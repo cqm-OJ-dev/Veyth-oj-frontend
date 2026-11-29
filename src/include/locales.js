@@ -45,7 +45,7 @@ export const translations = {
     },
     desktop: {
       start: 'Start',
-      search: 'Search apps, problems, or submissions…',
+      search: 'Search apps, problems, submissions, or contests…',
       pinned: 'Pinned',
       clearSearch: 'Clear search',
       searching: 'Searching…',
@@ -54,6 +54,7 @@ export const translations = {
       appsResults: 'Apps',
       problemsResults: 'Problems',
       submissionsResults: 'Submissions',
+      contestsResults: 'Contests',
       appResultType: 'App',
       submissionResultMeta: 'Submission #{id} · Problem #{problemId} · {status}',
       signOut: 'Sign out',
@@ -378,7 +379,7 @@ export const translations = {
     },
     desktop: {
       start: '开始',
-      search: '搜索应用、题目或提交记录…',
+      search: '搜索应用、题目、提交记录或比赛…',
       pinned: '已固定',
       clearSearch: '清除搜索',
       searching: '正在搜索…',
@@ -387,6 +388,7 @@ export const translations = {
       appsResults: '应用',
       problemsResults: '题目',
       submissionsResults: '提交记录',
+      contestsResults: '比赛',
       appResultType: '应用',
       submissionResultMeta: '提交 #{id} · 题目 #{problemId} · {status}',
       signOut: '退出登录',

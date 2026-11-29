@@ -115,4 +115,16 @@ describe('Contests', () => {
     expect(new Date(sentContest.start_time).toISOString()).toBe(sentContest.start_time);
     expect(new Date(sentContest.end_time).toISOString()).toBe(sentContest.end_time);
   });
+
+  test('opens a contest directly when selected from search results', async () => {
+    render(
+      <LanguageProvider>
+        <Contests currentUser={null} initialContestId={8} />
+      </LanguageProvider>
+    );
+
+    expect(await screen.findByRole('heading', { name: '周赛' })).toBeInTheDocument();
+    expect(getContest).toHaveBeenCalledWith(8);
+    expect(listContestProblems).toHaveBeenCalledWith(8);
+  });
 });

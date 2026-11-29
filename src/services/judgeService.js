@@ -80,6 +80,11 @@ export function listSubmissions(params) {
   return request(`/judge/submissions/${q ? `?${q}` : ''}`);
 }
 
+export function searchContent(query) {
+  const params = new URLSearchParams({ m: query });
+  return request(`/search/?${params.toString()}`);
+}
+
 export function getSubmission(id) {
   return request(`/judge/submissions/${id}/`);
 }
@@ -172,6 +177,7 @@ const judgeService = {
   getProblem,
   submitCode,
   listSubmissions,
+  searchContent,
   getSubmission,
   pollSubmission,
   listContests,

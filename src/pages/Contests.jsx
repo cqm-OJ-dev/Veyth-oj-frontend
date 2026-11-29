@@ -63,12 +63,12 @@ const normalizeStatus = (status) => {
   return normalized || '—';
 };
 
-export default function Contests({ currentUser }) {
+export default function Contests({ currentUser, initialContestId = null }) {
   const { t, language } = useLanguage();
   const [contests, setContests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState('');
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(initialContestId);
   const [contest, setContest] = useState(null);
   const [contestProblems, setContestProblems] = useState([]);
   const [activeTab, setActiveTab] = useState('overview');
