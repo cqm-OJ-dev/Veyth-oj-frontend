@@ -1,0 +1,120 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import Desktop from './Desktop';
+import { LanguageProvider } from '../context/languageContext';
+import { searchContent } from '../services/judgeService';
+import { getUnreadNotificationCount } from '../services/notificationService';
+
+jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }), { virtual: true });
+jest.mock('./Window', () => {
+  const ReactModule = require('react');
+  return ({ children, title }) => ReactModule.createElement('section', { 'data-testid': 'desktop-window' }, title, children);
+});
+jest.mock('../pages/Problems', () => () => null);
+jest.mock('../pages/Contests', () => ({ initialContestId }) => `Contest ${initialContestId || ''}`);
+jest.mock('../pages/Submissions', () => () => null);
+jest.mock('../pages/online_ide', () => () => null);
+jest.mock('../pages/Admin', () => () => null);
+jest.mock('../pages/ProblemDetail', () => ({ problemId }) => `Problem ${problemId}`);
+jest.mock('../pages/SubmissionDetail', () => ({ submissionId }) => `Submission ${submissionId}`);
+jest.mock('../pages/Profile', () => () => 'Profile window');
+jest.mock('../pages/Settings', () => () => 'Settings window');
+jest.mock('./NotificationCenter', () => () => null);
+jest.mock('./LanguageToggle', () => () => null);
+jest.mock('../services/judgeService', () => ({
+  normalizeSubmissionStatus: (status) => status,
+  searchContent: jest.fn()
+}));
+jest.mock('../services/notificationService', () => ({
+  getUnreadNotificationCount: jest.fn().mockResolvedValue({ unread_count: 0 })
+}));
+
+describe('Desktop search and account placement', () => {
+  beforeEach(() => {
+    window.localStorage.setItem('veyth-language', 'zh');
+    searchContent.mockResolvedValue({
+      query: 'sample',
+      problems: [{ id: 12, title: 'Sample Problem', description: 'Find the sample answer', difficulty: 'Easy' }],
+      submissions: [{ id: 23, problem_id: 12, problem_title: 'Sample Problem', status: 'Accepted' }],
+      contests: [{ id: 34, title: 'Sample Contest', description: 'A sample contest', status: 'Upcoming' }]
+    });
+  });
+
+  afterEach(() => {
+    window.localStorage.removeItem('veyth-language');
+    jest.clearAllMocks();
+  });
+
+  const renderDesktop = () => render(
+    <LanguageProvider>
+      <Desktop currentUser={{ username: 'alice', email: 'alice@example.com' }} />
+    </LanguageProvider>
+  );
+
+  test('shows search results in a selectable split view and opens selected results', async () => {
+    renderDesktop();
+
+    fireEvent.click(screen.getByRole('button', { name: '开始' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /搜索应用/ }), { target: { value: 'sample' } });
+
+    expect(await screen.findByRole('heading', { name: 'Sample Problem' })).toBeInTheDocument();
+    expect(screen.getByText('Find the sample answer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Sample Contest/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Sample Contest/ }));
+    expect(screen.getByRole('heading', { name: 'Sample Contest' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '打开' }));
+    expect(await screen.findByTestId('desktop-window')).toHaveTextContent('Contest 34');
+  });
+
+  test('places the avatar in the start menu instead of the taskbar tray', async () => {
+    renderDesktop();
+    fireEvent.click(screen.getByRole('button', { name: '开始' }));
+
+    await waitFor(() => expect(getUnreadNotificationCount).toHaveBeenCalled());
+    expect(document.querySelector('.start-menu-footer .avatar-button')).toBeInTheDocument();
+    expect(document.querySelector('.tray-right .avatar-button')).not.toBeInTheDocument();
+    jest.spyOn(document.querySelector('.start-menu-account'), 'getBoundingClientRect').mockReturnValue({
+      left: 40,
+      top: 650,
+      right: 82,
+      bottom: 692,
+      width: 42,
+      height: 42,
+      x: 40,
+      y: 650,
+      toJSON: () => ({})
+    });
+    fireEvent.click(screen.getByRole('button', { name: '打开账户菜单' }));
+    expect(screen.getByRole('dialog', { name: '账户菜单' })).toBeInTheDocument();
+    expect(document.querySelector('.account-menu-popup').style.position).toBe('fixed');
+    expect(document.querySelector('.account-menu-popup')).toHaveClass('user-dropdown');
+    expect(document.querySelector('.account-menu-popup').style.width).toBe('380px');
+    expect(document.querySelector('.account-menu-popup').style.bottom).toBe(`${window.innerHeight - 650 + 12}px`);
+    expect(screen.getByText('alice@example.com')).toBeInTheDocument();
+    expect(screen.getByText('我的账户')).toBeInTheDocument();
+  });
+
+  test('opens account pages as desktop windows from the account menu', async () => {
+    renderDesktop();
+    fireEvent.click(screen.getByRole('button', { name: '开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '打开账户菜单' }));
+    const profileAction = screen.getByRole('menuitem', { name: /个人中心/ });
+    fireEvent.mouseDown(profileAction);
+    expect(screen.getByRole('dialog', { name: '账户菜单' })).toBeInTheDocument();
+    fireEvent.click(profileAction);
+
+    expect(screen.getByTestId('desktop-window')).toHaveTextContent('Profile window');
+    expect(screen.getByTestId('desktop-window')).toHaveTextContent('个人资料');
+
+    fireEvent.click(screen.getByRole('button', { name: '开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '打开账户菜单' }));
+    const settingsAction = screen.getByRole('menuitem', { name: /设置/ });
+    fireEvent.mouseDown(settingsAction);
+    expect(screen.getByRole('dialog', { name: '账户菜单' })).toBeInTheDocument();
+    fireEvent.click(settingsAction);
+    const windows = await screen.findAllByTestId('desktop-window');
+    expect(windows).toHaveLength(2);
+    expect(windows[1]).toHaveTextContent('Settings window');
+  });
+});

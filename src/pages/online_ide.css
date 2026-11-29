@@ -324,6 +324,94 @@
   border-color: rgba(248, 113, 113, 0.45);
 }
 
+html[data-theme='dark'] .ide-shell {
+  background: linear-gradient(180deg, #0b1220 0%, #0f172a 100%);
+}
+
+html[data-theme='dark'] .ide-toolbar {
+  border-color: #334155;
+  background: rgba(15, 23, 42, .94);
+}
+
+html[data-theme='dark'] .ide-title {
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .ide-toolbar select {
+  border-color: #475569;
+  background-color: #1e293b;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .ide-toolbar button:not(.primary) {
+  border-color: #475569;
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+html[data-theme='dark'] .ide-toolbar button:not(.primary):hover {
+  border-color: #64748b;
+  background: #334155;
+  color: #f8fafc;
+}
+
+html[data-theme='dark'] .ide-editor-panel {
+  border-color: #334155;
+  background: #0f172a;
+}
+
+html[data-theme='dark'] .ide-panel-title {
+  border-color: #334155;
+  background: #1e293b;
+  color: #94a3b8;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='system'] .ide-shell {
+    background: linear-gradient(180deg, #0b1220 0%, #0f172a 100%);
+  }
+
+  html[data-theme='system'] .ide-toolbar {
+    border-color: #334155;
+    background: rgba(15, 23, 42, .94);
+  }
+
+  html[data-theme='system'] .ide-title {
+    color: #e2e8f0;
+  }
+
+  html[data-theme='system'] .ide-toolbar select {
+    border-color: #475569;
+    background-color: #1e293b;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    color: #e2e8f0;
+  }
+
+  html[data-theme='system'] .ide-toolbar button:not(.primary) {
+    border-color: #475569;
+    background: #1e293b;
+    color: #cbd5e1;
+  }
+
+  html[data-theme='system'] .ide-toolbar button:not(.primary):hover {
+    border-color: #64748b;
+    background: #334155;
+    color: #f8fafc;
+  }
+
+  html[data-theme='system'] .ide-editor-panel {
+    border-color: #334155;
+    background: #0f172a;
+  }
+
+  html[data-theme='system'] .ide-panel-title {
+    border-color: #334155;
+    background: #1e293b;
+    color: #94a3b8;
+  }
+}
+
 @media (max-width: 900px) {
   .ide-main {
     flex-direction: column;

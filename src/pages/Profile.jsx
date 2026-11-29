@@ -1,220 +1,229 @@
-import React, { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuthContext } from '../context/authContext';
+import { useLanguage } from '../context/languageContext';
+import { getCurrentProfile, updateCurrentProfile } from '../services/userService';
 import '../components/Desktop.css';
+import './Profile.css';
 
-const Profile = () => {
-  const { currentUser, logout, updateCurrentUser } = useAuthContext();
-  const navigate = useNavigate();
+const profileFields = ['nickname', 'bio', 'school', 'organization', 'country'];
+
+export default function Profile() {
+  const { currentUser, updateCurrentUser } = useAuthContext();
+  const { t } = useLanguage();
+  const currentUserId = currentUser?.id;
+  const currentUsername = currentUser?.username;
   const fileRef = useRef(null);
-
-  // 头像 URL 加载失败时，临时降级为首字母展示，防止破碎图标
-  const [avatarBroken, setAvatarBroken] = useState(false);
-  const [avatarUrlInput, setAvatarUrlInput] = useState('');
+  const [profile, setProfile] = useState({
+    username: currentUser?.username || '',
+    email: currentUser?.email || '',
+    nickname: currentUser?.nickname || '',
+    avatar: currentUser?.avatar || '',
+    bio: currentUser?.bio || '',
+    school: currentUser?.school || '',
+    organization: currentUser?.organization || '',
+    country: currentUser?.country || ''
+  });
+  const [avatarUrlInput, setAvatarUrlInput] = useState(currentUser?.avatar || '');
+  const [loading, setLoading] = useState(Boolean(currentUser));
   const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState(null); // {type:'ok'|'err', text}
+  const [error, setError] = useState('');
+  const [toast, setToast] = useState(null);
+  const [avatarBroken, setAvatarBroken] = useState(false);
+
+  useEffect(() => {
+    if (!currentUserId && !currentUsername) {
+      setLoading(false);
+      return undefined;
+    }
+    let active = true;
+    setLoading(true);
+    getCurrentProfile()
+      .then((response) => {
+        if (!active) return;
+        setProfile((current) => ({ ...current, ...response }));
+        setAvatarUrlInput(response.avatar || '');
+        setAvatarBroken(false);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message || t('profile.loadFailed'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [currentUserId, currentUsername, t]);
 
   if (!currentUser) {
     return (
       <div className="profile-page">
         <div className="profile-card">
-          <p>未登录</p>
-          <button onClick={() => navigate('/login')}>去登录</button>
+          <p>{t('profile.notLoggedIn')}</p>
         </div>
       </div>
     );
   }
 
-  const initial = (currentUser.username || 'U').charAt(0).toUpperCase();
-  const showAvatarImg = currentUser.avatar && !avatarBroken;
+  const initial = (profile.username || currentUser.username || 'U').charAt(0).toUpperCase();
+  const showAvatarImg = profile.avatar && !avatarBroken;
 
   const showToast = (type, text) => {
     setToast({ type, text });
-    setTimeout(() => setToast(null), 2200);
+    window.setTimeout(() => setToast(null), 2600);
   };
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login', { replace: true });
-  };
-
-  // 本地图片 -> base64 dataURL -> 直接写入全局 currentUser.avatar
-  // （不需要等后端上传接口，任何前端路径都能立即看到效果；
-  //   后端上传接口就绪后可以把这里改成调用 API 再用返回的 URL updateCurrentUser）
-  const applyAvatar = async (newAvatar) => {
+  const persistProfile = async (patch, successMessage) => {
     setSaving(true);
+    setError('');
     try {
-      await updateCurrentUser({ avatar: newAvatar });
+      const updatedProfile = await updateCurrentProfile(patch);
+      setProfile((current) => ({ ...current, ...updatedProfile }));
+      setAvatarUrlInput(updatedProfile.avatar || '');
+      await updateCurrentUser(updatedProfile);
       setAvatarBroken(false);
-      showToast('ok', '头像已更新');
-    } catch (e) {
-      showToast('err', '保存失败：' + (e?.message || '未知错误'));
+      showToast('ok', successMessage);
+    } catch (requestError) {
+      setError(requestError.message || t('profile.saveFailed', { msg: '' }));
     } finally {
       setSaving(false);
     }
   };
 
-  const onPickFile = (e) => {
-    const file = e.target.files?.[0];
+  const saveProfile = (event) => {
+    event.preventDefault();
+    const patch = profileFields.reduce((fields, field) => {
+      fields[field] = profile[field] || '';
+      return fields;
+    }, {});
+    persistProfile(patch, t('profile.profileUpdated'));
+  };
+
+  const onPickFile = (event) => {
+    const file = event.target.files?.[0];
     if (!file) return;
     if (!/^image\//.test(file.type)) {
-      showToast('err', '请选择图片文件');
+      setError(t('profile.pickImage'));
       return;
     }
     if (file.size > 4 * 1024 * 1024) {
-      showToast('err', '图片不能超过 4MB');
+      setError(t('profile.tooLarge'));
       return;
     }
     const reader = new FileReader();
-    reader.onerror = () => showToast('err', '读取图片失败');
-    reader.onload = () => applyAvatar(String(reader.result));
+    reader.onerror = () => setError(t('profile.readFailed'));
+    reader.onload = () => persistProfile({ avatar: String(reader.result) }, t('profile.updated'));
     reader.readAsDataURL(file);
-    // 清空 input，允许下次选择同一个文件
-    e.target.value = '';
+    event.target.value = '';
   };
 
-  const onUrlSubmit = (e) => {
-    e.preventDefault();
-    const url = avatarUrlInput.trim();
-    if (!url) {
-      showToast('err', '请输入头像 URL');
+  const applyAvatarUrl = (event) => {
+    event.preventDefault();
+    const avatar = avatarUrlInput.trim();
+    if (!avatar) {
+      setError(t('profile.needUrl'));
       return;
     }
-    applyAvatar(url);
+    persistProfile({ avatar }, t('profile.updated'));
   };
 
-  const onClearAvatar = async () => {
-    setSaving(true);
-    try {
-      await updateCurrentUser({ avatar: '' });
-      setAvatarBroken(false);
-      setAvatarUrlInput('');
-      showToast('ok', '已恢复为默认头像');
-    } finally {
-      setSaving(false);
-    }
+  const clearAvatar = () => persistProfile({ avatar: '' }, t('profile.resetDone'));
+  const updateField = (event) => {
+    const { name, value } = event.target;
+    setProfile((current) => ({ ...current, [name]: value }));
   };
 
   return (
-    <div className="profile-page">
-      {toast && (
-        <div className={`profile-toast ${toast.type}`} role="status">
-          {toast.text}
-        </div>
-      )}
+    <div className="profile-page profile-window-page">
+      {toast && <div className={`profile-toast ${toast.type}`} role="status">{toast.text}</div>}
+      {error && <div className="profile-toast err" role="alert">{error}</div>}
 
-      <div className="profile-header">
-        <div className="profile-avatar">
-          {showAvatarImg ? (
-            <img
-              src={currentUser.avatar}
-              alt={currentUser.username}
-              onError={() => setAvatarBroken(true)}
-            />
-          ) : (
-            <span>{initial}</span>
-          )}
-        </div>
-        <div className="profile-header-text">
-          <h2>{currentUser.username}</h2>
-          {currentUser.email && <p className="profile-email">{currentUser.email}</p>}
-          <div className="profile-badges">
-            {currentUser.is_staff && <span className="staff-badge">管理员</span>}
+      <div className="profile-card">
+        <p className="window-page-kicker">{t('profile.title')}</p>
+        <div className="profile-header">
+          <div className="profile-avatar">
+            {showAvatarImg ? (
+              <img src={profile.avatar} alt={profile.username} onError={() => setAvatarBroken(true)} />
+            ) : <span>{initial}</span>}
+          </div>
+          <div className="profile-header-text">
+            <h2>{profile.nickname || profile.username}</h2>
+            <p className="profile-email">{profile.email}</p>
+            {currentUser.is_staff && <span className="staff-badge">{t('profile.admin')}</span>}
           </div>
         </div>
-      </div>
 
-      <div className="profile-section">
-        <h3>头像设置</h3>
-        <div className="avatar-actions">
-          <div className="avatar-action-row">
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={saving}
-              onClick={() => fileRef.current?.click()}
-            >
-              {saving ? '保存中…' : '📷 从本地上传'}
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              style={{ display: 'none' }}
-              onChange={onPickFile}
-            />
-          </div>
-
-          <form className="avatar-action-row" onSubmit={onUrlSubmit}>
-            <input
-              type="url"
-              placeholder="或粘贴头像图片链接 (https://...)"
-              value={avatarUrlInput}
-              onChange={(e) => setAvatarUrlInput(e.target.value)}
-              disabled={saving}
-              className="avatar-url-input"
-            />
-            <button type="submit" className="btn-secondary" disabled={saving}>
-              应用 URL
-            </button>
-          </form>
-
-          <div className="avatar-action-row">
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={saving || !currentUser.avatar}
-              onClick={onClearAvatar}
-            >
-              恢复默认（首字母）
-            </button>
-          </div>
-
-          <p className="avatar-hint">
-            提示：上传或填写 URL 后会立即同步到侧边栏、任务栏和顶部导航栏。
-            若后端尚未开放头像上传接口，本地 base64 头像也能在前端正常显示。
-          </p>
-        </div>
-      </div>
-
-      <div className="profile-section">
-        <h3>账户信息</h3>
-        <div className="info-list">
-          <div className="info-row">
-            <span className="info-label">用户名</span>
-            <span className="info-value">{currentUser.username}</span>
-          </div>
-          {currentUser.email && (
-            <div className="info-row">
-              <span className="info-label">邮箱</span>
-              <span className="info-value">{currentUser.email}</span>
+        <div className="profile-section">
+          <h3>{t('profile.avatarTitle')}</h3>
+          <div className="avatar-actions">
+            <div className="avatar-action-row">
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={saving}
+                onClick={() => fileRef.current?.click()}
+              >
+                {saving ? t('profile.saving') : `📷 ${t('profile.upload')}`}
+              </button>
+              <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPickFile} />
             </div>
-          )}
-          {currentUser.nickname && (
-            <div className="info-row">
-              <span className="info-label">昵称</span>
-              <span className="info-value">{currentUser.nickname}</span>
+            <form className="avatar-action-row" onSubmit={applyAvatarUrl}>
+              <input
+                type="url"
+                placeholder={t('profile.urlPlaceholder')}
+                value={avatarUrlInput}
+                onChange={(event) => setAvatarUrlInput(event.target.value)}
+                disabled={saving}
+                className="avatar-url-input"
+              />
+              <button type="submit" className="btn-secondary" disabled={saving}>{t('profile.applyUrl')}</button>
+            </form>
+            <div className="avatar-action-row">
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={saving || !profile.avatar}
+                onClick={clearAvatar}
+              >
+                {t('profile.reset')}
+              </button>
             </div>
-          )}
-          {currentUser.accessToken && (
-            <div className="info-row">
-              <span className="info-label">Access Token</span>
-              <span className="info-value mono">{currentUser.accessToken.substring(0, 16)}...</span>
-            </div>
-          )}
+          </div>
         </div>
-      </div>
 
-      <div className="profile-actions">
-        <button className="btn-secondary" onClick={() => navigate('/')}>
-          返回桌面
-        </button>
-        <button className="btn-danger" onClick={handleLogout}>
-          退出登录
-        </button>
+        <form className="profile-section profile-edit-form" onSubmit={saveProfile}>
+          <h3>{t('profile.accountTitle')}</h3>
+          {loading ? <p>{t('profile.loading')}</p> : (
+            <>
+              <div className="info-list">
+                <div className="info-row">
+                  <span className="info-label">{t('profile.username')}</span>
+                  <span className="info-value">{profile.username}</span>
+                </div>
+                <div className="info-row">
+                  <span className="info-label">{t('profile.email')}</span>
+                  <span className="info-value">{profile.email}</span>
+                </div>
+              </div>
+              <div className="profile-fields">
+                {profileFields.map((field) => (
+                  <label key={field} className={field === 'bio' ? 'wide' : ''}>
+                    <span>{t(`profile.${field}`)}</span>
+                    {field === 'bio' ? (
+                      <textarea name={field} value={profile[field] || ''} rows={4} onChange={updateField} maxLength={2000} />
+                    ) : (
+                      <input name={field} value={profile[field] || ''} onChange={updateField} maxLength={field === 'country' ? 2 : 120} />
+                    )}
+                  </label>
+                ))}
+              </div>
+              <div className="profile-actions">
+                <button type="submit" className="btn-primary" disabled={saving || loading}>
+                  {saving ? t('profile.saving') : t('profile.save')}
+                </button>
+              </div>
+            </>
+          )}
+        </form>
       </div>
     </div>
   );
-};
-
-export default Profile;
+}

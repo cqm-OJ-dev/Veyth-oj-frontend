@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import Editor from '@monaco-editor/react';
+import Editor from '../components/CodeEditor';
 import axios from 'axios';
 import {
   IDE_DEFAULT_LANGUAGE,

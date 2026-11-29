@@ -5,24 +5,47 @@ import LoadingScreen from './LoadingScreen';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import OAuthCallback from './pages/OAuthCallback';
-import Profile from './pages/Profile';
 import NotFound from './pages/NotFound';
 import { AuthProvider, useAuthContext } from './context/authContext';
 import { LanguageProvider, useLanguage } from './context/languageContext';
 import axios from 'axios';
 import { API_BASE } from './services/authService';
+import { getCurrentSettings } from './services/userService';
 import './App.css';
 import './pages/window-page.css';
 
 function AppContent() {
   const { currentUser, login, logout } = useAuthContext();
-  const { language, t } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
+  const currentUserId = currentUser?.id;
+  const currentUsername = currentUser?.username;
   const [isLoading, setIsLoading] = useState(true);
   const [showFeedbackPrompt, setShowFeedbackPrompt] = useState(false);
 
   useEffect(() => {
     document.title = `${t('app.name')} · ${t('app.subtitle')}`;
   }, [t]);
+
+  useEffect(() => {
+    let active = true;
+    if (!currentUserId && !currentUsername) {
+      document.documentElement.dataset.theme = 'system';
+      return () => { active = false; };
+    }
+
+    getCurrentSettings()
+      .then((settings) => {
+        if (!active) return;
+        const theme = ['system', 'light', 'dark'].includes(settings?.theme) ? settings.theme : 'system';
+        document.documentElement.dataset.theme = theme;
+        setLanguage(settings?.language === 'en' ? 'en' : 'zh');
+      })
+      .catch((error) => {
+        if (active) console.warn('Could not load user preferences:', error.message);
+      });
+
+    return () => { active = false; };
+  }, [currentUserId, currentUsername, setLanguage]);
 
   useEffect(() => {
     const checkConnection = async () => {
@@ -63,8 +86,6 @@ function AppContent() {
       <div style={{ width: '100vw', height: '100vh' }}>
         {currentUser ? (
           <Routes>
-            <Route path="/profile" element={<Profile />} />
-            <Route path="/settings" element={<NotFound />} />
             <Route path="/" element={<Desktop language={language} currentUser={currentUser} onLoginSuccess={login} onLogout={logout} />} />
             <Route path="*" element={<NotFound />} />
           </Routes>

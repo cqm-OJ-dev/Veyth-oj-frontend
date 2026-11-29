@@ -88,6 +88,37 @@
   height: auto;
 }
 
+html[data-theme='dark'] .win-window {
+  border-color: rgba(148, 163, 184, .2);
+  background: #0f172a;
+}
+
+html[data-theme='dark'] .win-title {
+  border-bottom-color: #334155;
+  background: rgba(15, 23, 42, .94);
+}
+
+html[data-theme='dark'] .win-title-text,
+html[data-theme='dark'] .win-btn {
+  color: #e2e8f0;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='system'] .win-window {
+    border-color: rgba(148, 163, 184, .2);
+    background: #0f172a;
+  }
+
+  html[data-theme='system'] .win-title {
+    border-bottom-color: #334155;
+    background: rgba(15, 23, 42, .94);
+  }
+
+  html[data-theme='system'] .win-title-text,
+  html[data-theme='system'] .win-btn {
+    color: #e2e8f0;
+  }
+}
 
 /* Admin窗口 */
 .admin-container {

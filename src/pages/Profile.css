@@ -1,0 +1,289 @@
+.profile-edit-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+  margin-top: 16px;
+}
+
+.profile-fields label {
+  display: grid;
+  gap: 7px;
+  color: rgba(255, 255, 255, .76);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.profile-fields label.wide {
+  grid-column: 1 / -1;
+}
+
+.profile-fields input,
+.profile-fields textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 1px solid rgba(255, 255, 255, .19);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, .18);
+  color: #fff;
+  font: inherit;
+  font-weight: 400;
+}
+
+.profile-fields input:focus,
+.profile-fields textarea:focus {
+  border-color: #93c5fd;
+  outline: 3px solid rgba(147, 197, 253, .18);
+}
+
+.profile-fields textarea {
+  resize: vertical;
+}
+
+.profile-fields input[name="country"] {
+  text-transform: uppercase;
+}
+
+.profile-card .profile-actions {
+  flex-wrap: wrap;
+}
+
+.profile-toast.err {
+  background: rgba(220, 38, 38, .92);
+}
+
+.profile-window-page {
+  min-height: 100%;
+  padding: 26px;
+  background:
+    radial-gradient(ellipse at 10% 0%, rgba(79, 70, 229, .08), transparent 34%),
+    #f5f7fb;
+  color: #172033;
+}
+
+.profile-window-page .profile-card {
+  max-width: 820px;
+  padding: 28px;
+  border: 1px solid #e3e8f0;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .96);
+  box-shadow: 0 12px 36px rgba(15, 23, 42, .07);
+  color: #172033;
+}
+
+.profile-window-page > .profile-card > .window-page-kicker {
+  margin-bottom: 20px;
+  color: #4f46e5;
+}
+
+.profile-window-page .profile-header {
+  gap: 18px;
+  padding-bottom: 22px;
+  border-bottom-color: #e8edf4;
+}
+
+.profile-window-page .profile-avatar {
+  width: 76px;
+  height: 76px;
+  border: 3px solid #eef2ff;
+  background: linear-gradient(135deg, #6366f1, #0ea5e9);
+  box-shadow: 0 8px 18px rgba(79, 70, 229, .2);
+  font-size: 30px;
+}
+
+.profile-window-page .profile-header-text h2 {
+  color: #172033;
+  font-size: 22px;
+}
+
+.profile-window-page .profile-email {
+  color: #64748b;
+}
+
+.profile-window-page .profile-section {
+  margin-top: 23px;
+}
+
+.profile-window-page .profile-section h3 {
+  margin-bottom: 13px;
+  color: #334155;
+  font-size: 15px;
+}
+
+.profile-window-page .avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.profile-window-page .avatar-action-row {
+  display: flex;
+  flex: 1 1 220px;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.profile-window-page .avatar-action-row .btn-primary,
+.profile-window-page .avatar-action-row .btn-secondary,
+.profile-window-page .avatar-action-row .btn-ghost {
+  min-height: 40px;
+  padding: 9px 13px;
+  border-radius: 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.profile-window-page .avatar-action-row .btn-primary {
+  background: linear-gradient(135deg, #4f46e5, #2563eb);
+}
+
+.profile-window-page .avatar-action-row .btn-secondary {
+  border-color: #d7dfeb !important;
+  background: #fff;
+  color: #334155;
+}
+
+.profile-window-page .avatar-action-row .btn-ghost {
+  border-color: #d7dfeb;
+  background: #f8fafc;
+  color: #475569;
+}
+
+.profile-window-page .avatar-url-input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid #d7dfeb;
+  border-radius: 9px;
+  background: #fff;
+  color: #172033;
+  font: inherit;
+  font-size: 12px;
+}
+
+.profile-window-page .info-list {
+  border: 1px solid #e6ebf2;
+  background: #f8fafc;
+}
+
+.profile-window-page .info-row {
+  border-bottom-color: #e8edf4;
+}
+
+.profile-window-page .info-label {
+  color: #64748b;
+}
+
+.profile-window-page .info-value {
+  color: #1e293b;
+}
+
+.profile-window-page .profile-fields label {
+  color: #475569;
+}
+
+.profile-window-page .profile-fields input,
+.profile-window-page .profile-fields textarea {
+  border-color: #d7dfeb;
+  background: #fff;
+  color: #172033;
+}
+
+.profile-window-page .profile-actions {
+  margin-top: 20px;
+}
+
+.profile-window-page .profile-actions .btn-primary {
+  min-width: 140px;
+  background: linear-gradient(135deg, #4f46e5, #2563eb);
+}
+
+.profile-window-page .profile-toast {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 auto 12px;
+}
+
+html[data-theme='dark'] .profile-window-page {
+  background: #111827;
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .profile-window-page .profile-card {
+  border-color: #334155;
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .profile-window-page .profile-header {
+  border-bottom-color: #334155;
+}
+
+html[data-theme='dark'] .profile-window-page .profile-header-text h2,
+html[data-theme='dark'] .profile-window-page .profile-section h3,
+html[data-theme='dark'] .profile-window-page .info-value {
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .profile-window-page .profile-email,
+html[data-theme='dark'] .profile-window-page .info-label {
+  color: #94a3b8;
+}
+
+html[data-theme='dark'] .profile-window-page .profile-fields label {
+  color: #cbd5e1;
+}
+
+html[data-theme='dark'] .profile-window-page .info-list,
+html[data-theme='dark'] .profile-window-page .profile-fields input,
+html[data-theme='dark'] .profile-window-page .profile-fields textarea,
+html[data-theme='dark'] .profile-window-page .avatar-url-input {
+  border-color: #475569;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .profile-window-page .avatar-action-row .btn-secondary,
+html[data-theme='dark'] .profile-window-page .avatar-action-row .btn-ghost {
+  border-color: #475569 !important;
+  background: #0f172a;
+  color: #cbd5e1;
+}
+
+html[data-theme='dark'] .profile-window-page .avatar-action-row .btn-secondary:hover,
+html[data-theme='dark'] .profile-window-page .avatar-action-row .btn-ghost:hover {
+  background: #334155;
+  color: #f8fafc;
+}
+
+html[data-theme='dark'] .profile-window-page .profile-fields input::placeholder,
+html[data-theme='dark'] .profile-window-page .profile-fields textarea::placeholder,
+html[data-theme='dark'] .profile-window-page .avatar-url-input::placeholder {
+  color: #64748b;
+}
+
+@media (max-width: 600px) {
+  .profile-window-page {
+    padding: 14px;
+  }
+
+  .profile-window-page .profile-card {
+    padding: 18px;
+  }
+
+  .profile-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-fields label.wide {
+    grid-column: auto;
+  }
+}

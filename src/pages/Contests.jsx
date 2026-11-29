@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Editor from '@monaco-editor/react';
+import Editor from '../components/CodeEditor';
 import Icon from '../components/Icon';
 import { useLanguage } from '../context/languageContext';
 import { renderMarkdown } from './ProblemDetail';

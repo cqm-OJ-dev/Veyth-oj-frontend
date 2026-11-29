@@ -265,6 +265,58 @@
 
 .sd-error-pre { color: #b42318; }
 
+html[data-theme='dark'] .pd-tag,
+html[data-theme='dark'] .pd-select {
+  border-color: var(--vp-line-strong);
+  background-color: var(--vp-card);
+  color: var(--vp-ink);
+}
+
+html[data-theme='dark'] .pd-diff.easy {
+  border-color: rgba(74, 222, 128, .28);
+  background: rgba(22, 101, 52, .28);
+  color: #86efac;
+}
+
+html[data-theme='dark'] .pd-diff.medium {
+  border-color: rgba(251, 191, 36, .28);
+  background: rgba(146, 64, 14, .28);
+  color: #fcd34d;
+}
+
+html[data-theme='dark'] .pd-diff.hard {
+  border-color: rgba(248, 113, 113, .28);
+  background: rgba(127, 29, 29, .28);
+  color: #fca5a5;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='system'] .pd-tag,
+  html[data-theme='system'] .pd-select {
+    border-color: var(--vp-line-strong);
+    background-color: var(--vp-card);
+    color: var(--vp-ink);
+  }
+
+  html[data-theme='system'] .pd-diff.easy {
+    border-color: rgba(74, 222, 128, .28);
+    background: rgba(22, 101, 52, .28);
+    color: #86efac;
+  }
+
+  html[data-theme='system'] .pd-diff.medium {
+    border-color: rgba(251, 191, 36, .28);
+    background: rgba(146, 64, 14, .28);
+    color: #fcd34d;
+  }
+
+  html[data-theme='system'] .pd-diff.hard {
+    border-color: rgba(248, 113, 113, .28);
+    background: rgba(127, 29, 29, .28);
+    color: #fca5a5;
+  }
+}
+
 @media (max-width: 720px) {
   .sd-case { grid-template-columns: 1fr 1fr; }
   .sd-wa { grid-template-columns: 1fr; }

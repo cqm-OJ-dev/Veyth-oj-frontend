@@ -20,7 +20,7 @@ import {
   updateContest
 } from '../services/judgeService';
 
-jest.mock('@monaco-editor/react', () => (props) => (
+jest.mock('../components/CodeEditor', () => (props) => (
   require('react').createElement('textarea', {
     'aria-label': 'Code editor',
     value: props.value,

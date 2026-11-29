@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Editor from '@monaco-editor/react';
+import Editor from '../components/CodeEditor';
 import { getProblem, submitCode, pollSubmission, isSubmissionPending, normalizeSubmissionStatus } from '../services/judgeService';
 import MarkdownIt from 'markdown-it';
 import texmath from 'markdown-it-texmath';

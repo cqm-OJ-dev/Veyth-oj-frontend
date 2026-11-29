@@ -453,6 +453,192 @@ button.notification-read-mark:disabled {
   padding-left: 0;
 }
 
+html[data-theme='dark'] .notification-panel {
+  border-color: #334155;
+  background: rgba(15, 23, 42, .97);
+  color: #cbd5e1;
+}
+
+html[data-theme='dark'] .notification-panel-header,
+html[data-theme='dark'] .notification-tabs,
+html[data-theme='dark'] .notification-item,
+html[data-theme='dark'] .notification-recipient,
+html[data-theme='dark'] .notification-dispatch {
+  border-color: #334155;
+}
+
+html[data-theme='dark'] .notification-heading h2,
+html[data-theme='dark'] .notification-item-copy strong,
+html[data-theme='dark'] .notification-dispatch-open strong,
+html[data-theme='dark'] .notification-dispatch-summary strong {
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .notification-item-copy p,
+html[data-theme='dark'] .notification-send-form label,
+html[data-theme='dark'] .notification-dispatch-open span {
+  color: #cbd5e1;
+}
+
+html[data-theme='dark'] .notification-item-copy small,
+html[data-theme='dark'] .notification-item-copy time,
+html[data-theme='dark'] .notification-dispatch-open small,
+html[data-theme='dark'] .notification-dispatch-open time,
+html[data-theme='dark'] .notification-state,
+html[data-theme='dark'] .notification-pagination,
+html[data-theme='dark'] .notification-form-hint,
+html[data-theme='dark'] .notification-dispatch-summary span {
+  color: #94a3b8;
+}
+
+html[data-theme='dark'] .notification-close,
+html[data-theme='dark'] .notification-icon-action {
+  color: #94a3b8;
+}
+
+html[data-theme='dark'] .notification-close:hover,
+html[data-theme='dark'] .notification-icon-action:hover {
+  background: #334155;
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .notification-tabs button {
+  color: #94a3b8;
+}
+
+html[data-theme='dark'] .notification-tabs button.active,
+html[data-theme='dark'] .notification-item-copy a,
+html[data-theme='dark'] .notification-list-toolbar button,
+html[data-theme='dark'] .notification-back {
+  color: #a5b4fc;
+}
+
+html[data-theme='dark'] .notification-error {
+  background: rgba(127, 29, 29, .28);
+  color: #fca5a5;
+}
+
+html[data-theme='dark'] .notification-success {
+  background: rgba(22, 101, 52, .28);
+  color: #86efac;
+}
+
+html[data-theme='dark'] .notification-list-toolbar select,
+html[data-theme='dark'] .notification-pagination button,
+html[data-theme='dark'] .notification-send-form input,
+html[data-theme='dark'] .notification-send-form textarea {
+  border-color: #475569;
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .notification-pagination button:disabled {
+  color: #64748b;
+}
+
+html[data-theme='dark'] .notification-read-mark {
+  border-color: #4f46e5;
+  background: rgba(79, 70, 229, .2);
+  color: #c7d2fe;
+}
+
+html[data-theme='dark'] .notification-read-mark.read {
+  border-color: #166534;
+  background: rgba(22, 101, 52, .25);
+  color: #86efac;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='system'] .notification-panel {
+    border-color: #334155;
+    background: rgba(15, 23, 42, .97);
+    color: #cbd5e1;
+  }
+
+  html[data-theme='system'] .notification-panel-header,
+  html[data-theme='system'] .notification-tabs,
+  html[data-theme='system'] .notification-item,
+  html[data-theme='system'] .notification-recipient,
+  html[data-theme='system'] .notification-dispatch {
+    border-color: #334155;
+  }
+
+  html[data-theme='system'] .notification-heading h2,
+  html[data-theme='system'] .notification-item-copy strong,
+  html[data-theme='system'] .notification-dispatch-open strong,
+  html[data-theme='system'] .notification-dispatch-summary strong {
+    color: #e2e8f0;
+  }
+
+  html[data-theme='system'] .notification-item-copy p,
+  html[data-theme='system'] .notification-send-form label,
+  html[data-theme='system'] .notification-dispatch-open span {
+    color: #cbd5e1;
+  }
+
+  html[data-theme='system'] .notification-item-copy small,
+  html[data-theme='system'] .notification-item-copy time,
+  html[data-theme='system'] .notification-dispatch-open small,
+  html[data-theme='system'] .notification-dispatch-open time,
+  html[data-theme='system'] .notification-state,
+  html[data-theme='system'] .notification-pagination,
+  html[data-theme='system'] .notification-form-hint,
+  html[data-theme='system'] .notification-dispatch-summary span,
+  html[data-theme='system'] .notification-close,
+  html[data-theme='system'] .notification-icon-action,
+  html[data-theme='system'] .notification-tabs button {
+    color: #94a3b8;
+  }
+
+  html[data-theme='system'] .notification-close:hover,
+  html[data-theme='system'] .notification-icon-action:hover {
+    background: #334155;
+    color: #e2e8f0;
+  }
+
+  html[data-theme='system'] .notification-tabs button.active,
+  html[data-theme='system'] .notification-item-copy a,
+  html[data-theme='system'] .notification-list-toolbar button,
+  html[data-theme='system'] .notification-back {
+    color: #a5b4fc;
+  }
+
+  html[data-theme='system'] .notification-error {
+    background: rgba(127, 29, 29, .28);
+    color: #fca5a5;
+  }
+
+  html[data-theme='system'] .notification-success {
+    background: rgba(22, 101, 52, .28);
+    color: #86efac;
+  }
+
+  html[data-theme='system'] .notification-list-toolbar select,
+  html[data-theme='system'] .notification-pagination button,
+  html[data-theme='system'] .notification-send-form input,
+  html[data-theme='system'] .notification-send-form textarea {
+    border-color: #475569;
+    background: #1e293b;
+    color: #e2e8f0;
+  }
+
+  html[data-theme='system'] .notification-pagination button:disabled {
+    color: #64748b;
+  }
+
+  html[data-theme='system'] .notification-read-mark {
+    border-color: #4f46e5;
+    background: rgba(79, 70, 229, .2);
+    color: #c7d2fe;
+  }
+
+  html[data-theme='system'] .notification-read-mark.read {
+    border-color: #166534;
+    background: rgba(22, 101, 52, .25);
+    color: #86efac;
+  }
+}
+
 @media (max-width: 560px) {
   .notification-panel {
     position: fixed;

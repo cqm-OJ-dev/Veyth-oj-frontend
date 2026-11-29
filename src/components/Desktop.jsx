@@ -9,6 +9,8 @@ import OnlineIDE from '../pages/online_ide';
 import Admin from '../pages/Admin';
 import ProblemDetail from '../pages/ProblemDetail';
 import SubmissionDetail from '../pages/SubmissionDetail';
+import Profile from '../pages/Profile';
+import UserSettings from '../pages/Settings';
 import UserAvatar from '../UserAvatar';
 import NotificationCenter from './NotificationCenter';
 import LanguageToggle from './LanguageToggle';
@@ -53,6 +55,14 @@ const APP_RESOLVERS = {
       return <Component submissionId={submissionId} onOpenProblem={openProblem || onOpenProblem} {...rest} />;
     }
   },
+  profile: {
+    title: (t) => t('profile.title'),
+    Component: Profile
+  },
+  settings: {
+    title: (t) => t('userSettings.title'),
+    Component: UserSettings
+  }
 };
 
 export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
@@ -64,6 +74,8 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const [searchResults, setSearchResults] = useState({ apps: [], problems: [], submissions: [], contests: [] });
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState(false);
+  const [searchCategory, setSearchCategory] = useState('all');
+  const [selectedSearchResult, setSelectedSearchResult] = useState(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [notificationCountError, setNotificationCountError] = useState('');
@@ -130,6 +142,18 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     setStartSearch('');
   };
 
+  const openAccountWindow = (key) => {
+    const resolver = APP_RESOLVERS[key];
+    if (!resolver) return;
+    createWindow({
+      key,
+      title: resolver.title(t),
+      Component: resolver.Component,
+      size: key === 'profile' ? { w: 760, h: 620 } : { w: 720, h: 540 }
+    });
+    closeStartMenu();
+  };
+
   const openSearchResult = (kind, item) => {
     closeStartMenu();
     if (kind === 'app') openApp(item.key);
@@ -137,6 +161,71 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     if (kind === 'submission') openSubmission(item.id ?? item.submission_id);
     if (kind === 'contest') openApp('contests', { initialContestId: item.id });
   };
+
+  const searchEntries = [
+    ...searchResults.apps.map((app) => ({
+      kind: 'app',
+      id: app.key,
+      item: app,
+      title: t(app.i18n),
+      subtitle: t('desktop.appResultType'),
+      description: t('desktop.appSearchDescription'),
+      Icon: app.icon,
+      color: app.color
+    })),
+    ...searchResults.problems.map((problem) => ({
+      kind: 'problem',
+      id: problem.id ?? problem.problem_id,
+      item: problem,
+      title: problem.title || `#${problem.id ?? problem.problem_id}`,
+      subtitle: `#${problem.id ?? problem.problem_id} · ${problem.difficulty || t('common.unknown')}`,
+      description: problem.description || '',
+      Icon: BookOpen,
+      color: 'icon-blue'
+    })),
+    ...searchResults.contests.map((contest) => ({
+      kind: 'contest',
+      id: contest.id,
+      item: contest,
+      title: contest.title,
+      subtitle: `${contest.status ? (t(`contests.${String(contest.status).toLowerCase()}`) || contest.status) : ''}${contest.start_time ? ` · ${new Date(contest.start_time).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US')}` : ''}`,
+      description: contest.description || '',
+      Icon: Trophy,
+      color: 'icon-amber'
+    })),
+    ...searchResults.submissions.map((submission) => {
+      const status = normalizeSubmissionStatus(submission.status) || '';
+      const translatedStatus = t(`status.${status}`);
+      const problemId = submission.problem_id ?? submission.problem?.id ?? '—';
+      return {
+        kind: 'submission',
+        id: submission.id ?? submission.submission_id,
+        item: submission,
+        title: submission.problem_title ?? submission.problem?.title ?? `#${problemId}`,
+        subtitle: t('desktop.submissionResultMeta', {
+          id: submission.id ?? submission.submission_id ?? '—',
+          problemId,
+          status: translatedStatus === `status.${status}` ? status : translatedStatus
+        }),
+        description: `${submission.language || ''}${submission.username ? ` · ${submission.username}` : ''}${submission.score != null ? ` · ${submission.score}` : ''}`,
+        Icon: ListChecks,
+        color: 'icon-green'
+      };
+    })
+  ];
+  const visibleSearchEntries = searchEntries.filter((entry) => (
+    searchCategory === 'all' || entry.kind === searchCategory
+  ));
+  const selectedEntry = visibleSearchEntries.find((entry) => (
+    selectedSearchResult?.kind === entry.kind && String(selectedSearchResult.id) === String(entry.id)
+  )) || visibleSearchEntries[0] || null;
+  const searchTabs = [
+    { key: 'all', label: t('desktop.searchAll') },
+    { key: 'app', label: t('desktop.appsResults') },
+    { key: 'problem', label: t('desktop.problemsResults') },
+    { key: 'submission', label: t('desktop.submissionsResults') },
+    { key: 'contest', label: t('desktop.contestsResults') }
+  ];
 
   const focusWindow = useCallback((id) => setWindows(w => w.map(win => win.id === id ? { ...win, z: zBase + 1, minimized: false } : win)), [zBase]);
   const closeWindow = (id) => setWindows(w => w.filter(win => win.id !== id));
@@ -163,8 +252,11 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   useEffect(() => {
     if (!isStartOpen) return undefined;
     const handler = (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const isAccountMenu = target?.closest('[data-start-menu-portal="true"]');
       if (startMenuRef.current && !startMenuRef.current.contains(event.target)
-        && !startButtonRef.current?.contains(event.target)) {
+        && !startButtonRef.current?.contains(event.target)
+        && !isAccountMenu) {
         setIsStartOpen(false);
       }
     };
@@ -178,6 +270,8 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
       setSearchResults({ apps: [], problems: [], submissions: [], contests: [] });
       setSearchLoading(false);
       setSearchError(false);
+      setSearchCategory('all');
+      setSelectedSearchResult(null);
       return undefined;
     }
 
@@ -191,6 +285,8 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
       setSearchResults({ apps: [], problems: [], submissions: [], contests: [] });
       setSearchLoading(false);
       setSearchError(false);
+      setSearchCategory('all');
+      setSelectedSearchResult(null);
       return undefined;
     }
 
@@ -200,6 +296,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     const apps = [...APP_LIST, ...(currentUser?.is_staff ? [ADMIN_APP] : [])]
       .filter((app) => `${t(app.i18n)} ${app.key}`.toLocaleLowerCase().includes(query));
     setSearchResults({ apps, problems: [], submissions: [], contests: [] });
+    setSelectedSearchResult(null);
     const timer = window.setTimeout(async () => {
       let contentResults;
       try {
@@ -272,6 +369,8 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         zIndex={win.z}
         minimized={win.minimized}
         maximized={win.maximized}
+        initialPos={win.pos}
+        initialSize={win.size}
         onFocus={(id) => { focusWindow(id); setZBase(z => z + 1); }}
         onClose={closeWindow}
         onMinimize={toggleMinimizeWindow}
@@ -338,7 +437,6 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         </div>
         <div className="tray-right">
           <LanguageToggle variant="glass" />
-          <UserAvatar user={currentUser} onLogout={onLogout} />
           <div className="tray">{currentTime.toLocaleTimeString()}</div>
           {currentUser && (
             <div className="notification-center-anchor">
@@ -410,85 +508,95 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
                 </div>
               </div>
             ) : (
-              <div className="start-menu-results">
-                {searchLoading && <div className="start-menu-hint">{t('desktop.searching')}</div>}
-                {searchError && <div className="start-menu-hint">{t('desktop.searchPartialError')}</div>}
-                {!!searchResults.apps.length && (
-                  <section className="start-menu-result-section">
-                    <h3>{t('desktop.appsResults')}</h3>
-                    {searchResults.apps.map((app) => {
-                      const AppIcon = app.icon;
+              <div className="start-menu-search-page">
+                <nav className="start-menu-search-tabs" aria-label={t('desktop.searchCategories')}>
+                  {searchTabs.map((tab) => (
+                    <button
+                      type="button"
+                      key={tab.key}
+                      className={searchCategory === tab.key ? 'active' : ''}
+                      onClick={() => setSearchCategory(tab.key)}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </nav>
+                <div className="start-menu-results">
+                  <section className="start-menu-results-list" aria-label={t('desktop.searchResults')}>
+                    <h3>{t('desktop.bestMatch')}</h3>
+                    {searchLoading && <div className="start-menu-hint">{t('desktop.searching')}</div>}
+                    {searchError && <div className="start-menu-hint error">{t('desktop.searchPartialError')}</div>}
+                    {!searchLoading && !visibleSearchEntries.length && (
+                      <div className="start-menu-hint">{t('desktop.noSearchResults')}</div>
+                    )}
+                    {visibleSearchEntries.map((entry) => {
+                      const EntryIcon = entry.Icon;
+                      const isSelected = selectedEntry?.kind === entry.kind && String(selectedEntry.id) === String(entry.id);
                       return (
-                        <button key={app.key} className="start-menu-result" onClick={() => openSearchResult('app', app)}>
-                          <span className={`start-menu-result-icon ${app.color}`}><AppIcon size={19} /></span>
-                          <span className="start-menu-result-copy"><strong>{t(app.i18n)}</strong><small>{t('desktop.appResultType')}</small></span>
-                        </button>
-                      );
-                    })}
-                  </section>
-                )}
-                {!!searchResults.problems.length && (
-                  <section className="start-menu-result-section">
-                    <h3>{t('desktop.problemsResults')}</h3>
-                    {searchResults.problems.slice(0, 5).map((problem) => (
-                      <button key={problem.id ?? problem.problem_id} className="start-menu-result" onClick={() => openSearchResult('problem', problem)}>
-                        <span className="start-menu-result-icon icon-blue"><BookOpen size={19} /></span>
-                        <span className="start-menu-result-copy">
-                          <strong>{problem.title || `#${problem.id ?? problem.problem_id}`}</strong>
-                          <small>#{problem.id ?? problem.problem_id} · {problem.difficulty || t('common.unknown')}</small>
-                        </span>
-                      </button>
-                    ))}
-                  </section>
-                )}
-                {!!searchResults.contests.length && (
-                  <section className="start-menu-result-section">
-                    <h3>{t('desktop.contestsResults')}</h3>
-                    {searchResults.contests.slice(0, 5).map((contest) => (
-                      <button key={contest.id} className="start-menu-result" onClick={() => openSearchResult('contest', contest)}>
-                        <span className="start-menu-result-icon icon-amber"><Trophy size={19} /></span>
-                        <span className="start-menu-result-copy">
-                          <strong>{contest.title}</strong>
-                          <small>
-                            {contest.status && (t(`contests.${String(contest.status).toLowerCase()}`) || contest.status)}
-                            {contest.start_time && ` · ${new Date(contest.start_time).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US')}`}
-                          </small>
-                        </span>
-                      </button>
-                    ))}
-                  </section>
-                )}
-                {!!searchResults.submissions.length && (
-                  <section className="start-menu-result-section">
-                    <h3>{t('desktop.submissionsResults')}</h3>
-                    {searchResults.submissions.slice(0, 5).map((submission) => {
-                      const status = normalizeSubmissionStatus(submission.status) || '';
-                      const translatedStatus = t(`status.${status}`);
-                      const problemId = submission.problem_id ?? submission.problem?.id ?? '—';
-                      return (
-                        <button key={submission.id ?? submission.submission_id} className="start-menu-result" onClick={() => openSearchResult('submission', submission)}>
-                          <span className="start-menu-result-icon icon-green"><ListChecks size={19} /></span>
+                        <button
+                          type="button"
+                          key={`${entry.kind}-${entry.id}`}
+                          className={`start-menu-result${isSelected ? ' selected' : ''}`}
+                          onClick={() => setSelectedSearchResult(entry)}
+                        >
+                          <span className={`start-menu-result-icon ${entry.color}`}><EntryIcon size={19} /></span>
                           <span className="start-menu-result-copy">
-                            <strong>{submission.problem_title ?? submission.problem?.title ?? `#${problemId}`}</strong>
-                            <small>{t('desktop.submissionResultMeta', { id: submission.id ?? submission.submission_id ?? '—', problemId, status: translatedStatus === `status.${status}` ? status : translatedStatus })}</small>
+                            <strong>{entry.title}</strong>
+                            <small>{entry.subtitle}</small>
                           </span>
                         </button>
                       );
                     })}
                   </section>
-                )}
-                {!searchLoading && !searchResults.apps.length && !searchResults.problems.length && !searchResults.submissions.length && !searchResults.contests.length && (
-                  <div className="start-menu-hint">{t('desktop.noSearchResults')}</div>
-                )}
+                  <section className="start-menu-result-detail" aria-live="polite">
+                    {selectedEntry ? (
+                      <>
+                        <div className={`start-menu-detail-icon ${selectedEntry.color}`}>
+                          <selectedEntry.Icon size={34} />
+                        </div>
+                        <h2>{selectedEntry.title}</h2>
+                        <p className="start-menu-detail-subtitle">{selectedEntry.subtitle}</p>
+                        <p className="start-menu-detail-description">
+                          {selectedEntry.description || t('desktop.noDescription')}
+                        </p>
+                        <button
+                          type="button"
+                          className="start-menu-open-result"
+                          onClick={() => openSearchResult(selectedEntry.kind, selectedEntry.item)}
+                        >
+                          {t('desktop.openResult')}
+                        </button>
+                      </>
+                    ) : (
+                      <div className="start-menu-detail-empty">
+                        {searchLoading ? t('desktop.searching') : t('desktop.selectSearchResult')}
+                      </div>
+                    )}
+                  </section>
+                </div>
               </div>
             )}
           </div>
           <div className="start-menu-footer">
-            <LanguageToggle variant="light" />
-            <button className="start-signout" onClick={() => { onLogout?.(); closeStartMenu(); }}>
-              <Power size={16} />
-              <span>{t('desktop.signOut')}</span>
-            </button>
+            <div className="start-menu-footer-account">
+              <UserAvatar
+                user={currentUser}
+                onLogout={onLogout}
+                onOpenProfile={() => openAccountWindow('profile')}
+                onOpenSettings={() => openAccountWindow('settings')}
+                className="start-menu-account"
+              />
+              {currentUser && <span className="start-menu-account-name">{currentUser.username}</span>}
+            </div>
+            <div className="start-menu-footer-actions">
+              <LanguageToggle variant="light" />
+              {currentUser && (
+                <button className="start-signout" onClick={() => { onLogout?.(); closeStartMenu(); }}>
+                  <Power size={16} />
+                  <span>{t('desktop.signOut')}</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

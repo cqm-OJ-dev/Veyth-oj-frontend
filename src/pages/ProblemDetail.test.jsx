@@ -1,5 +1,7 @@
 import { renderMarkdown } from "./ProblemDetail";
 
+jest.mock("../components/CodeEditor", () => () => null);
+
 describe("ProblemDetail markdown rendering", () => {
   test("renders Markdown, inline LaTeX, and display LaTeX", () => {
     const { __html } = renderMarkdown([
