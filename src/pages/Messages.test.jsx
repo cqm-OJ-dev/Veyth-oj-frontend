@@ -72,14 +72,14 @@ describe('Messages', () => {
     expect(listConversationMessages).toHaveBeenCalledWith(5, { pageUrl: undefined });
   });
 
-  test('starts a new conversation using recipient ID and message body', async () => {
+  test('starts a new conversation using recipient username and message body', async () => {
     renderMessages();
     fireEvent.click((await screen.findAllByRole('button', { name: '新建私信' }))[0]);
-    fireEvent.change(screen.getByLabelText('收件人用户 ID'), { target: { value: '8' } });
+    fireEvent.change(screen.getByLabelText('收件人用户名'), { target: { value: 'bob' } });
     fireEvent.change(screen.getByLabelText('消息'), { target: { value: '你好，Bob' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
 
-    await waitFor(() => expect(sendPrivateMessage).toHaveBeenCalledWith(8, '你好，Bob'));
+    await waitFor(() => expect(sendPrivateMessage).toHaveBeenCalledWith('bob', '你好，Bob', 'username'));
     await waitFor(() => expect(listConversationMessages).toHaveBeenCalledWith(5, { pageUrl: undefined }));
   });
 

@@ -429,6 +429,34 @@
   font-weight: 700;
 }
 
+.messages-recipient-mode {
+  display: inline-flex;
+  justify-self: start;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--vp-line);
+  border-radius: 9px;
+  background: var(--vp-soft);
+}
+
+.messages-recipient-mode button {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vp-muted);
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.messages-recipient-mode button.active {
+  background: var(--vp-card);
+  color: var(--vp-accent);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .1);
+}
+
 .messages-composer textarea,
 .messages-compose-new input,
 .messages-compose-new textarea {
@@ -517,6 +545,17 @@ html[data-theme='dark'] .messages-bubble {
   background: #1e293b;
 }
 
+html[data-theme='dark'] .messages-recipient-mode {
+  border-color: #334155;
+  background: #0f172a;
+}
+
+html[data-theme='dark'] .messages-recipient-mode button.active {
+  background: #334155;
+  color: #c7d2fe;
+  box-shadow: none;
+}
+
 @media (prefers-color-scheme: dark) {
   html[data-theme='system'] .messages-thread-header {
     background: rgba(15, 23, 42, .65);
@@ -547,6 +586,17 @@ html[data-theme='dark'] .messages-bubble {
   html[data-theme='system'] .messages-bubble {
     border-color: #334155;
     background: #1e293b;
+  }
+
+  html[data-theme='system'] .messages-recipient-mode {
+    border-color: #334155;
+    background: #0f172a;
+  }
+
+  html[data-theme='system'] .messages-recipient-mode button.active {
+    background: #334155;
+    color: #c7d2fe;
+    box-shadow: none;
   }
 }
 

@@ -1,9 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Desktop from './Desktop';
 import { LanguageProvider } from '../context/languageContext';
 import { searchContent } from '../services/judgeService';
 import { getUnreadNotificationCount } from '../services/notificationService';
+import { getUnreadMessageCount, listConversations } from '../services/messageService';
 
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }), { virtual: true });
 jest.mock('./Window', () => {
@@ -14,7 +15,7 @@ jest.mock('../pages/Problems', () => () => null);
 jest.mock('../pages/Contests', () => ({ initialContestId }) => `Contest ${initialContestId || ''}`);
 jest.mock('../pages/Submissions', () => () => null);
 jest.mock('../pages/online_ide', () => () => null);
-jest.mock('../pages/Messages', () => () => 'Messages window');
+jest.mock('../pages/Messages', () => ({ initialConversationId }) => `Messages window ${initialConversationId || ''}`);
 jest.mock('../pages/Admin', () => () => null);
 jest.mock('../pages/ProblemDetail', () => ({ problemId }) => `Problem ${problemId}`);
 jest.mock('../pages/SubmissionDetail', () => ({ submissionId }) => `Submission ${submissionId}`);
@@ -29,6 +30,10 @@ jest.mock('../services/judgeService', () => ({
 jest.mock('../services/notificationService', () => ({
   getUnreadNotificationCount: jest.fn().mockResolvedValue({ unread_count: 0 })
 }));
+jest.mock('../services/messageService', () => ({
+  getUnreadMessageCount: jest.fn(),
+  listConversations: jest.fn()
+}));
 
 describe('Desktop search and account placement', () => {
   beforeEach(() => {
@@ -39,9 +44,12 @@ describe('Desktop search and account placement', () => {
       submissions: [{ id: 23, problem_id: 12, problem_title: 'Sample Problem', status: 'Accepted' }],
       contests: [{ id: 34, title: 'Sample Contest', description: 'A sample contest', status: 'Upcoming' }]
     });
+    listConversations.mockResolvedValue({ results: [] });
+    getUnreadMessageCount.mockResolvedValue({ unread_count: 0 });
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     window.localStorage.removeItem('veyth-language');
     jest.clearAllMocks();
   });
@@ -140,5 +148,49 @@ describe('Desktop search and account placement', () => {
       .map((item) => item.textContent.trim());
     expect(appNames.indexOf('私信')).toBeGreaterThanOrEqual(0);
     expect(appNames.indexOf('管理后台')).toBeGreaterThan(appNames.indexOf('私信'));
+  });
+
+  test('polls for new private messages and opens the notified conversation', async () => {
+    jest.useFakeTimers();
+    listConversations.mockResolvedValueOnce({ results: [{
+      id: 5,
+      peer: { username: 'bob', nickname: 'Bob' },
+      latest_message: '之前的消息',
+      unread_count: 0,
+      latest_message_at: '2026-12-01T10:00:00Z'
+    }] });
+
+    renderDesktop();
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    listConversations.mockResolvedValue({ results: [{
+      id: 5,
+      peer: { username: 'bob', nickname: 'Bob' },
+      latest_message: '新消息来了',
+      unread_count: 1,
+      latest_message_at: '2026-12-01T10:01:00Z'
+    }] });
+    getUnreadMessageCount.mockResolvedValue({ unread_count: 1 });
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('收到来自 Bob 的新私信');
+    expect(screen.getByRole('status')).toHaveTextContent('新消息来了');
+    fireEvent.click(screen.getByRole('status').querySelector('.message-toast-content'));
+    expect(screen.getByTestId('desktop-window')).toHaveTextContent('Messages window 5');
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    jest.useRealTimers();
   });
 });

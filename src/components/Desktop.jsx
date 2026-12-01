@@ -18,6 +18,7 @@ import LanguageToggle from './LanguageToggle';
 import { useLanguage } from '../context/languageContext';
 import { normalizeSubmissionStatus, searchContent } from '../services/judgeService';
 import { getUnreadNotificationCount } from '../services/notificationService';
+import { getUnreadMessageCount, listConversations } from '../services/messageService';
 import wallpaper from "../assets/wallpaper.jpg";
 
 const APP_LIST = [
@@ -81,10 +82,15 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [notificationCountError, setNotificationCountError] = useState('');
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  const [messageToast, setMessageToast] = useState(null);
+  const [messageCountError, setMessageCountError] = useState('');
   const [currentTime, setCurrentTime] = useState(new Date());
   const startMenuRef = useRef(null);
   const startButtonRef = useRef(null);
   const startSearchRef = useRef(null);
+  const messageUnreadSnapshotRef = useRef(new Map());
+  const hasMessageUnreadSnapshotRef = useRef(false);
 
   const activeWindowId = windows.reduce((current, win) => {
     if (!current || win.z > current.z) return win;
@@ -363,6 +369,87 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     return () => window.clearInterval(timer);
   }, [currentUser, refreshUnreadNotifications]);
 
+  useEffect(() => {
+    let active = true;
+    if (!currentUser) {
+      setUnreadMessages(0);
+      setMessageToast(null);
+      setMessageCountError('');
+      messageUnreadSnapshotRef.current = new Map();
+      hasMessageUnreadSnapshotRef.current = false;
+      return undefined;
+    }
+
+    messageUnreadSnapshotRef.current = new Map();
+    hasMessageUnreadSnapshotRef.current = false;
+
+    const pollMessages = async () => {
+      const [conversationsResult, unreadResult] = await Promise.allSettled([
+        listConversations(),
+        getUnreadMessageCount()
+      ]);
+      if (!active) return;
+
+      if (unreadResult.status === 'fulfilled') {
+        setUnreadMessages(Number(unreadResult.value?.unread_count) || 0);
+        setMessageCountError('');
+      } else {
+        setMessageCountError(unreadResult.reason?.message || t('messages.loadFailed'));
+      }
+
+      if (conversationsResult.status === 'rejected') {
+        setMessageCountError(conversationsResult.reason?.message || t('messages.loadFailed'));
+        return;
+      }
+
+      const conversations = normalizeList(conversationsResult.value, 'conversations');
+      const nextSnapshot = new Map(conversations.map((conversation) => [
+        String(conversation.id),
+        Number(conversation.unread_count) || 0
+      ]));
+      if (hasMessageUnreadSnapshotRef.current) {
+        const newlyUnread = conversations
+          .filter((conversation) => (
+            (Number(conversation.unread_count) || 0)
+            > (messageUnreadSnapshotRef.current.get(String(conversation.id)) || 0)
+          ))
+          .sort((left, right) => (
+            new Date(right.latest_message_at || 0) - new Date(left.latest_message_at || 0)
+          ));
+        if (newlyUnread.length) {
+          const conversation = newlyUnread[0];
+          const peer = conversation.peer || {};
+          setMessageToast({
+            conversationId: conversation.id,
+            username: peer.nickname || peer.username || t('messages.unknownUser'),
+            preview: conversation.latest_message || ''
+          });
+        }
+      }
+      messageUnreadSnapshotRef.current = nextSnapshot;
+      hasMessageUnreadSnapshotRef.current = true;
+    };
+
+    pollMessages();
+    const timer = window.setInterval(pollMessages, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [currentUser?.id, currentUser?.username, t]);
+
+  useEffect(() => {
+    if (!messageToast) return undefined;
+    const timer = window.setTimeout(() => setMessageToast(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [messageToast]);
+
+  const openMessageToast = () => {
+    const conversationId = messageToast?.conversationId;
+    setMessageToast(null);
+    openApp('messages', conversationId == null ? {} : { initialConversationId: conversationId });
+  };
+
   const rendered = useMemo(() => windows.map(win => {
     const C = win.Component;
     return (
@@ -409,11 +496,14 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         {APP_LIST.map(app => {
           const AppIcon = app.icon;
           return (
-            <div key={app.key} className="desktop-icon" onDoubleClick={() => openApp(app.key)}>
+            <div key={app.key} className="desktop-icon" title={app.key === 'messages' ? messageCountError || undefined : undefined} onDoubleClick={() => openApp(app.key)}>
               <div className={`icon-visual ${app.color}`}>
                 <AppIcon size={30} strokeWidth={2} />
               </div>
               <div className="icon-label">{t(app.i18n)}</div>
+              {app.key === 'messages' && unreadMessages > 0 && (
+                <span className="desktop-app-unread">{unreadMessages > 99 ? '99+' : unreadMessages}</span>
+              )}
             </div>
           );
         })}
@@ -423,6 +513,25 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
               <AdminIcon size={30} strokeWidth={2} />
             </div>
             <div className="icon-label">{t(ADMIN_APP.i18n)}</div>
+          </div>
+        )}
+        {messageToast && (
+          <div className="message-toast" role="status">
+            <button type="button" className="message-toast-content" onClick={openMessageToast}>
+              <span className="message-toast-icon"><Bell size={18} /></span>
+              <span className="message-toast-copy">
+                <strong>{t('messages.newMessageToast', { user: messageToast.username })}</strong>
+                {messageToast.preview && <small>{messageToast.preview}</small>}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="message-toast-close"
+              aria-label={t('messages.dismissMessage')}
+              onClick={() => setMessageToast(null)}
+            >
+              <X size={15} />
+            </button>
           </div>
         )}
       </div>
@@ -501,11 +610,14 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
                   {[...APP_LIST, ...(currentUser?.is_staff ? [ADMIN_APP] : [])].map((app) => {
                     const AppIcon = app.icon;
                     return (
-                      <button key={app.key} className="start-menu-item" onClick={() => openSearchResult('app', app)}>
+                      <button key={app.key} className="start-menu-item" title={app.key === 'messages' ? messageCountError || undefined : undefined} onClick={() => openSearchResult('app', app)}>
                         <div className={`start-menu-icon ${app.color}`}>
                           <AppIcon size={22} strokeWidth={2} />
                         </div>
                         <span>{t(app.i18n)}</span>
+                        {app.key === 'messages' && unreadMessages > 0 && (
+                          <span className="start-menu-app-unread">{unreadMessages > 99 ? '99+' : unreadMessages}</span>
+                        )}
                       </button>
                     );
                   })}

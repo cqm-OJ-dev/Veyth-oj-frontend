@@ -27,10 +27,10 @@ const formatMessageDate = (value, language) => (
   }) : ''
 );
 
-export default function Messages({ currentUser }) {
+export default function Messages({ currentUser, initialConversationId = null }) {
   const { t, language } = useLanguage();
   const [conversations, setConversations] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(initialConversationId);
   const [messages, setMessages] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [nextMessagesUrl, setNextMessagesUrl] = useState(null);
@@ -40,6 +40,7 @@ export default function Messages({ currentUser }) {
   const [sending, setSending] = useState(false);
   const [newConversation, setNewConversation] = useState(false);
   const [recipientId, setRecipientId] = useState('');
+  const [recipientType, setRecipientType] = useState('username');
   const [draft, setDraft] = useState('');
   const [listError, setListError] = useState('');
   const [messageError, setMessageError] = useState('');
@@ -165,6 +166,7 @@ export default function Messages({ currentUser }) {
     setSelectedId(null);
     setMessages([]);
     setRecipientId('');
+    setRecipientType('username');
     setNewConversation(true);
     setSendError('');
     setMessageError('');
@@ -173,12 +175,18 @@ export default function Messages({ currentUser }) {
   const sendMessage = async (event) => {
     event.preventDefault();
     const body = draft.trim();
-    const targetId = newConversation ? Number(recipientId) : conversationPeer(selectedConversation).id;
-    if (!currentUser || !targetId || !body || body.length > 10000) return;
+    const recipient = newConversation
+      ? recipientType === 'username' ? recipientId.trim() : Number(recipientId)
+      : conversationPeer(selectedConversation).id;
+    if (!currentUser || !recipient || !body || body.length > 10000) return;
     setSending(true);
     setSendError('');
     try {
-      const response = await sendPrivateMessage(targetId, body);
+      const response = await sendPrivateMessage(
+        recipient,
+        body,
+        newConversation ? recipientType : 'id'
+      );
       setDraft('');
       await loadConversations({ quiet: true });
       const conversationId = response?.conversation_id ?? response?.conversation?.id ?? selectedId;
@@ -279,16 +287,32 @@ export default function Messages({ currentUser }) {
                 <div className="messages-thread-title"><strong>{t('messages.newMessage')}</strong><small>{t('messages.recipientHint')}</small></div>
               </div>
               <form className="messages-compose-new" onSubmit={sendMessage}>
-                <label htmlFor="messages-recipient">{t('messages.recipientId')}</label>
+                <label htmlFor="messages-recipient">{t(recipientType === 'username' ? 'messages.recipientUsername' : 'messages.recipientId')}</label>
+                <div className="messages-recipient-mode" role="group" aria-label={t('messages.recipientMode')}>
+                  <button
+                    type="button"
+                    className={recipientType === 'username' ? 'active' : ''}
+                    onClick={() => { setRecipientType('username'); setRecipientId(''); }}
+                  >
+                    {t('messages.byUsername')}
+                  </button>
+                  <button
+                    type="button"
+                    className={recipientType === 'id' ? 'active' : ''}
+                    onClick={() => { setRecipientType('id'); setRecipientId(''); }}
+                  >
+                    {t('messages.byId')}
+                  </button>
+                </div>
                 <input
                   id="messages-recipient"
-                  type="number"
-                  min="1"
-                  step="1"
+                  type={recipientType === 'id' ? 'number' : 'text'}
+                  min={recipientType === 'id' ? '1' : undefined}
+                  step={recipientType === 'id' ? '1' : undefined}
                   required
                   value={recipientId}
                   onChange={(event) => setRecipientId(event.target.value)}
-                  placeholder={t('messages.recipientPlaceholder')}
+                  placeholder={t(recipientType === 'username' ? 'messages.recipientUsernamePlaceholder' : 'messages.recipientPlaceholder')}
                 />
                 <label htmlFor="messages-new-body">{t('messages.message')}</label>
                 <textarea

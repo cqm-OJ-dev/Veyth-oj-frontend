@@ -62,9 +62,12 @@ export function listConversations({ pageUrl } = {}) {
   return request(pageUrl || '/messages/');
 }
 
-export function sendPrivateMessage(recipientId, body) {
+export function sendPrivateMessage(recipient, body, recipientType = 'id') {
+  const recipientFields = recipientType === 'username'
+    ? { recipient_username: String(recipient).trim() }
+    : { recipient_id: Number(recipient) };
   return request('/messages/send/', jsonOptions('POST', {
-    recipient_id: Number(recipientId),
+    ...recipientFields,
     body
   }));
 }

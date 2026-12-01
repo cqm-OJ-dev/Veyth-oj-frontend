@@ -50,6 +50,15 @@ describe('private message API client', () => {
       })
     );
 
+    await sendPrivateMessage('bob', '你好', 'username');
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      'https://api.example.com/messages/send/',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ recipient_username: 'bob', body: '你好' })
+      })
+    );
+
     await listConversationMessages(5);
     expect(global.fetch).toHaveBeenLastCalledWith(
       'https://api.example.com/messages/conversations/5/',
