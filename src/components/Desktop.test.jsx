@@ -14,6 +14,7 @@ jest.mock('../pages/Problems', () => () => null);
 jest.mock('../pages/Contests', () => ({ initialContestId }) => `Contest ${initialContestId || ''}`);
 jest.mock('../pages/Submissions', () => () => null);
 jest.mock('../pages/online_ide', () => () => null);
+jest.mock('../pages/Messages', () => () => 'Messages window');
 jest.mock('../pages/Admin', () => () => null);
 jest.mock('../pages/ProblemDetail', () => ({ problemId }) => `Problem ${problemId}`);
 jest.mock('../pages/SubmissionDetail', () => ({ submissionId }) => `Submission ${submissionId}`);
@@ -116,5 +117,28 @@ describe('Desktop search and account placement', () => {
     const windows = await screen.findAllByTestId('desktop-window');
     expect(windows).toHaveLength(2);
     expect(windows[1]).toHaveTextContent('Settings window');
+  });
+
+  test('opens Messages from the desktop and places it before Admin in the Start menu', async () => {
+    render(
+      <LanguageProvider>
+        <Desktop currentUser={{ id: 2, username: 'alice', is_staff: true }} />
+      </LanguageProvider>
+    );
+
+    const desktopApps = Array.from(document.querySelectorAll('.desktop-icons .desktop-icon'))
+      .map((item) => item.textContent.trim());
+    expect(desktopApps.indexOf('私信')).toBeGreaterThanOrEqual(0);
+    expect(desktopApps.indexOf('管理后台')).toBeGreaterThan(desktopApps.indexOf('私信'));
+
+    fireEvent.click(screen.getByRole('button', { name: '开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '私信' }));
+    expect(await screen.findByTestId('desktop-window')).toHaveTextContent('Messages window');
+
+    fireEvent.click(screen.getByRole('button', { name: '开始' }));
+    const appNames = Array.from(document.querySelectorAll('.start-menu-grid .start-menu-item'))
+      .map((item) => item.textContent.trim());
+    expect(appNames.indexOf('私信')).toBeGreaterThanOrEqual(0);
+    expect(appNames.indexOf('管理后台')).toBeGreaterThan(appNames.indexOf('私信'));
   });
 });

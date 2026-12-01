@@ -11,6 +11,7 @@ import {
   getContestStanding,
   getContestSubmission,
   getProblem,
+  listMyContestRegistrations,
   listContestProblems,
   listContestSubmissions,
   listContests,
@@ -66,8 +67,10 @@ const normalizeStatus = (status) => {
 export default function Contests({ currentUser, initialContestId = null }) {
   const { t, language } = useLanguage();
   const [contests, setContests] = useState([]);
+  const [myRegistrations, setMyRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState('');
+  const [registrationError, setRegistrationError] = useState('');
   const [selectedId, setSelectedId] = useState(initialContestId);
   const [contest, setContest] = useState(null);
   const [contestProblems, setContestProblems] = useState([]);
@@ -101,8 +104,9 @@ export default function Contests({ currentUser, initialContestId = null }) {
   const status = contest ? contestStatus(contest) : '';
   const isRegistered = Boolean(
     contest?.is_registered
-    ?? contest?.registered
-    ?? contest?.registration?.registered
+    || contest?.registered
+    || contest?.registration?.registered
+    || myRegistrations.some((registration) => String(registration.contest_id) === String(selectedId))
   );
   const requiresRegistration = Boolean(contest?.require_registration);
   const canSubmit = Boolean(currentUser && status === 'running' && (!requiresRegistration || isRegistered));
@@ -110,15 +114,49 @@ export default function Contests({ currentUser, initialContestId = null }) {
   const loadContests = useCallback(async () => {
     setLoading(true);
     setListError('');
-    try {
-      const response = await listContests();
-      setContests(asList(response, ['contests']));
-    } catch (error) {
-      setListError(error.message || t('common.error'));
-    } finally {
-      setLoading(false);
+    setRegistrationError('');
+    const [contestResult, registrationResult] = await Promise.allSettled([
+      listContests(),
+      currentUser ? listMyContestRegistrations() : Promise.resolve(null)
+    ]);
+
+    const publicContests = contestResult.status === 'fulfilled'
+      ? asList(contestResult.value, ['contests'])
+      : [];
+    if (contestResult.status === 'rejected') {
+      setListError(contestResult.reason?.message || t('common.error'));
     }
-  }, [t]);
+
+    const registrations = registrationResult.status === 'fulfilled'
+      ? asList(registrationResult.value, ['registrations', 'results'])
+      : [];
+    if (registrationResult.status === 'rejected') {
+      setRegistrationError(registrationResult.reason?.message || t('common.error'));
+    }
+    setMyRegistrations(registrations);
+
+    const byId = new Map(publicContests.map((item) => [String(item.id), item]));
+    registrations.forEach((registration) => {
+      const id = registration.contest_id;
+      if (id == null) return;
+      const key = String(id);
+      const existing = byId.get(key);
+      byId.set(key, {
+        ...(existing || {}),
+        id: existing?.id ?? id,
+        title: existing?.title ?? registration.contest_title ?? `#${id}`,
+        status: existing?.status ?? registration.contest_status,
+        start_time: existing?.start_time ?? registration.start_time,
+        end_time: existing?.end_time ?? registration.end_time,
+        is_public: existing?.is_public ?? false,
+        require_registration: existing?.require_registration ?? true,
+        is_registered: true,
+        registered: true
+      });
+    });
+    setContests(Array.from(byId.values()));
+    setLoading(false);
+  }, [currentUser, t]);
 
   useEffect(() => {
     loadContests();
@@ -248,6 +286,41 @@ export default function Contests({ currentUser, initialContestId = null }) {
         : await registerForContest(selectedId);
       const registered = response?.registered ?? !isRegistered;
       setContest((current) => ({ ...current, is_registered: registered, registered }));
+      setMyRegistrations((current) => (
+        registered
+          ? current.some((item) => String(item.contest_id) === String(selectedId))
+            ? current
+            : [...current, {
+              contest_id: selectedId,
+              contest_title: contest?.title,
+              contest_status: contest?.status,
+              start_time: contest?.start_time,
+              end_time: contest?.end_time
+            }]
+          : current.filter((item) => String(item.contest_id) !== String(selectedId))
+      ));
+      setContests((current) => {
+        if (registered) {
+          const exists = current.some((item) => String(item.id) === String(selectedId));
+          if (!exists) {
+            return [...current, {
+              ...(contest || {}),
+              id: selectedId,
+              title: contest?.title ?? `#${selectedId}`,
+              is_registered: true,
+              registered: true
+            }];
+          }
+          return current.map((item) => String(item.id) === String(selectedId)
+            ? { ...item, is_registered: true, registered: true }
+            : item);
+        }
+        return current
+          .filter((item) => String(item.id) !== String(selectedId) || item.is_public !== false)
+          .map((item) => String(item.id) === String(selectedId)
+            ? { ...item, is_registered: false, registered: false }
+            : item);
+      });
     } catch (error) {
       setActionError(error.message || t('common.error'));
     } finally {
@@ -496,11 +569,15 @@ export default function Contests({ currentUser, initialContestId = null }) {
           ) : contest && (
             <>
               <div className="contest-detail-actions">
-                {requiresRegistration && currentUser && status !== 'ended' && <button className={`contest-button ${isRegistered ? 'secondary' : 'primary'}`} onClick={changeRegistration} disabled={registrationBusy}>
+                {currentUser && status !== 'ended' && <button className={`contest-button ${isRegistered ? 'secondary' : 'primary'}`} onClick={changeRegistration} disabled={registrationBusy}>
                   {registrationBusy ? t('contests.working') : isRegistered ? t('contests.unregister') : t('contests.register')}
                 </button>}
                 {requiresRegistration && !currentUser && <span className="contest-notice">{t('contests.loginRequired')}</span>}
-                {isAdmin && <><button className="contest-button secondary" onClick={() => openForm('edit', contest)}>{t('contests.edit')}</button><button className="contest-button danger" onClick={() => removeContest(selectedId)}>{t('contests.delete')}</button></>}
+                {isAdmin && <div className="contest-admin-tools">
+                  <span>{t('contests.admin')}</span>
+                  <button className="contest-button secondary" onClick={() => openForm('edit', contest)}>{t('contests.edit')}</button>
+                  <button className="contest-button danger" onClick={() => removeContest(selectedId)}>{t('contests.delete')}</button>
+                </div>}
               </div>
               {actionError && <div className="window-page-state error">{actionError}</div>}
               <nav className="contest-tabs">
@@ -511,7 +588,7 @@ export default function Contests({ currentUser, initialContestId = null }) {
                 <dl>
                   <div><dt>{t('contests.starts')}</dt><dd>{formatDate(contest.start_time, language)}</dd></div>
                   <div><dt>{t('contests.ends')}</dt><dd>{formatDate(contest.end_time, language)}</dd></div>
-                  <div><dt>{t('contests.registration')}</dt><dd>{requiresRegistration ? (isRegistered ? t('contests.registered') : t('contests.required')) : t('contests.optional')}</dd></div>
+                  <div><dt>{t('contests.registration')}</dt><dd>{isRegistered ? t('contests.registered') : requiresRegistration ? t('contests.required') : t('contests.optional')}</dd></div>
                 </dl>
               </div>}
               {activeTab === 'problems' && <section className="contest-panel">
@@ -575,6 +652,7 @@ export default function Contests({ currentUser, initialContestId = null }) {
         </div>
       </div>
       {listError && <div className="window-page-state error">{listError}</div>}
+      {registrationError && <div className="window-page-state error">{t('contests.registrationLoadFailed', { error: registrationError })}</div>}
       {actionError && <div className="window-page-state error">{actionError}</div>}
       {loading ? <div className="window-page-state">{t('contests.loading')}</div>
         : !sortedContests.length ? <div className="window-page-state">{t('contests.empty')}</div>
@@ -583,7 +661,13 @@ export default function Contests({ currentUser, initialContestId = null }) {
               const itemStatus = contestStatus(item);
               return <article key={item.id} className={`contest-card ${itemStatus}`}>
                 <button className="contest-card-main" type="button" onClick={() => setSelectedId(item.id)}>
-                  <span className="contest-card-header"><strong className="contest-title">{item.title}</strong><span className={`contest-status ${itemStatus}`}>{t(`contests.${itemStatus}`)}</span></span>
+                  <span className="contest-card-header">
+                    <strong className="contest-title">{item.title}</strong>
+                    <span className="contest-card-badges">
+                      {(item.is_registered || item.registered) && <span className="contest-registered">{t('contests.registered')}</span>}
+                      <span className={`contest-status ${itemStatus}`}>{t(`contests.${itemStatus}`)}</span>
+                    </span>
+                  </span>
                   <span className="contest-card-body">
                     <span className="contest-description">{item.description || t('contests.noDescription')}</span>
                     <span className="contest-meta">
@@ -592,7 +676,11 @@ export default function Contests({ currentUser, initialContestId = null }) {
                     </span>
                   </span>
                 </button>
-                {isAdmin && <div className="contest-card-admin"><button onClick={() => openForm('edit', item)}>{t('contests.edit')}</button><button onClick={() => removeContest(item.id)}>{t('contests.delete')}</button></div>}
+                {isAdmin && <div className="contest-card-admin">
+                  <span>{t('contests.admin')}</span>
+                  <button onClick={() => openForm('edit', item)}>{t('contests.edit')}</button>
+                  <button className="danger" onClick={() => removeContest(item.id)}>{t('contests.delete')}</button>
+                </div>}
               </article>;
             })}
           </div>}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { BookOpen, Trophy, ListChecks, Code2, ShieldCheck, Search, LayoutGrid, Power, X, Bell } from 'lucide-react';
+import { BookOpen, Trophy, ListChecks, Code2, MessagesSquare, ShieldCheck, Search, LayoutGrid, Power, X, Bell } from 'lucide-react';
 import Window from './Window';
 import './Desktop.css';
 import Problems from '../pages/Problems';
@@ -11,6 +11,7 @@ import ProblemDetail from '../pages/ProblemDetail';
 import SubmissionDetail from '../pages/SubmissionDetail';
 import Profile from '../pages/Profile';
 import UserSettings from '../pages/Settings';
+import Messages from '../pages/Messages';
 import UserAvatar from '../UserAvatar';
 import NotificationCenter from './NotificationCenter';
 import LanguageToggle from './LanguageToggle';
@@ -24,6 +25,7 @@ const APP_LIST = [
   { key: 'contests', i18n: 'apps.contests', icon: Trophy, color: 'icon-amber', component: Contests },
   { key: 'submissions', i18n: 'apps.submissions', icon: ListChecks, color: 'icon-green', component: Submissions },
   { key: 'ide', i18n: 'apps.ide', icon: Code2, color: 'icon-purple', component: OnlineIDE },
+  { key: 'messages', i18n: 'apps.messages', icon: MessagesSquare, color: 'icon-blue', component: Messages },
 ];
 
 const ADMIN_APP = { key: 'admin', i18n: 'apps.admin', icon: ShieldCheck, color: 'icon-teal' };
@@ -133,6 +135,8 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
       wrappedComponent = (props) => <Component {...props} onOpenProblem={openProblem} />;
     } else if (appKey === 'submissions') {
       wrappedComponent = (props) => <Component {...props} onOpenSubmission={openSubmission} onOpenProblem={openProblem} />;
+    } else if (appKey === 'messages') {
+      wrappedComponent = (props) => <Component {...props} currentUser={currentUser} />;
     }
     createWindow({ key: appKey, title, Component: wrappedComponent, props });
   };

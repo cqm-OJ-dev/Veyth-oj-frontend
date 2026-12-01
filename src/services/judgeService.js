@@ -118,6 +118,10 @@ export function unregisterFromContest(contestId) {
   return request(`/contest/${contestId}/register/`, { method: 'DELETE' });
 }
 
+export function listMyContestRegistrations() {
+  return request('/contest/my-registrations/');
+}
+
 export function listContestProblems(contestId) {
   return request(`/contest/${contestId}/problems/`);
 }
@@ -187,6 +191,7 @@ const judgeService = {
   deleteContest,
   registerForContest,
   unregisterFromContest,
+  listMyContestRegistrations,
   listContestProblems,
   addContestProblem,
   removeContestProblem,

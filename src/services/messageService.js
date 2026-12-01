@@ -1,0 +1,82 @@
+import { API_BASE, getCookie } from './authService';
+
+const API_ROOT = API_BASE.replace(/\/+$/, '');
+const API_ORIGIN = new URL(API_ROOT).origin;
+
+function authHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  const cookie = getCookie('user');
+  if (!cookie) return headers;
+
+  try {
+    const user = JSON.parse(cookie);
+    if (user?.accessToken) headers.Authorization = `Bearer ${user.accessToken}`;
+  } catch {
+    throw new Error('Could not read the current user credentials.');
+  }
+  return headers;
+}
+
+async function request(path, options = {}) {
+  let url;
+  try {
+    const parsedUrl = new URL(path, `${API_ROOT}/`);
+    if (parsedUrl.origin !== API_ORIGIN) throw new Error('Invalid message pagination URL');
+    url = parsedUrl.toString();
+  } catch (error) {
+    if (error.message === 'Invalid message pagination URL') throw error;
+    throw new Error('Invalid message API URL');
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      ...authHeaders(),
+      ...(options.headers || {})
+    }
+  });
+  const text = await response.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+
+  if (!response.ok) {
+    const message = data?.detail || data?.error || data?.message || `HTTP ${response.status}`;
+    const error = new Error(typeof message === 'string' ? message : JSON.stringify(message));
+    error.status = response.status;
+    error.data = data;
+    throw error;
+  }
+  return data;
+}
+
+const jsonOptions = (method, body) => ({
+  method,
+  ...(body === undefined ? {} : { body: JSON.stringify(body) })
+});
+
+export function listConversations({ pageUrl } = {}) {
+  return request(pageUrl || '/messages/');
+}
+
+export function sendPrivateMessage(recipientId, body) {
+  return request('/messages/send/', jsonOptions('POST', {
+    recipient_id: Number(recipientId),
+    body
+  }));
+}
+
+export function listConversationMessages(conversationId, { pageUrl } = {}) {
+  return request(pageUrl || `/messages/conversations/${conversationId}/`);
+}
+
+export function markConversationRead(conversationId) {
+  return request(`/messages/conversations/${conversationId}/read/`, jsonOptions('POST', {}));
+}
+
+export function getUnreadMessageCount() {
+  return request('/messages/unread-count/');
+}

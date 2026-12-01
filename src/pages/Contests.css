@@ -1,9 +1,9 @@
 /* 比赛卡片容器 */
 .contest-cards-container {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-  gap: 18px;
-  margin-top: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 16px;
+  margin-top: 16px;
 }
 
 /* 比赛卡片基础样式 */
@@ -17,6 +17,7 @@
   box-shadow: var(--vp-shadow-sm);
   overflow: hidden;
   transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  isolation: isolate;
 }
 
 /* 顶部状态色条（按状态着色） */
@@ -58,8 +59,8 @@
 
 .contest-title {
   margin: 0;
-  font-size: 1.05rem;
-  font-weight: 650;
+  font-size: 1.08rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--vp-ink);
   line-height: 1.35;
@@ -144,10 +145,10 @@
 
 .contest-card-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 20px 14px;
+  padding: 20px 20px 14px;
 }
 
 .contest-card-body {
@@ -155,6 +156,29 @@
   flex: 1;
   flex-direction: column;
   padding: 0 20px 20px;
+}
+
+.contest-card-badges {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.contest-registered {
+  display: inline-flex;
+  align-items: center;
+  min-height: 23px;
+  padding: 3px 9px;
+  border: 1px solid rgba(16, 185, 129, .22);
+  border-radius: 999px;
+  background: rgba(16, 185, 129, .1);
+  color: #047857;
+  font-size: .68rem;
+  font-weight: 750;
+  white-space: nowrap;
 }
 
 /* 元信息 */
@@ -195,13 +219,17 @@
 .contest-list-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
 .contest-card-admin {
   display: flex;
+  align-items: center;
   gap: 8px;
-  padding: 0 20px 14px;
+  padding: 10px 20px 14px;
+  border-top: 1px solid var(--vp-line);
+  background: var(--vp-soft);
 }
 
 .contest-card-admin button,
@@ -216,12 +244,26 @@
   cursor: pointer;
 }
 
+.contest-card-admin > span,
+.contest-admin-tools > span {
+  margin-right: auto;
+  color: var(--vp-muted);
+  font-size: .68rem;
+  font-weight: 750;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
 .contest-card-admin button:hover,
 .contest-remove:hover,
 .contest-table-link:hover,
 .contest-refresh:hover,
 .contest-back:hover {
   text-decoration: underline;
+}
+
+.contest-card-admin button.danger {
+  color: #dc2626;
 }
 
 .contest-button {
@@ -319,9 +361,22 @@
 
 .contest-detail-actions {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   margin: 0 0 12px;
+}
+
+.contest-admin-tools {
+  display: flex;
+  align-items: center;
+  flex: 1 1 100%;
+  gap: 8px;
+  margin-top: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--vp-line);
+  border-radius: var(--vp-radius-sm);
+  background: var(--vp-soft);
 }
 
 .contest-tabs {
@@ -392,6 +447,10 @@
   grid-template-columns: minmax(90px, .7fr) minmax(90px, .5fr) minmax(90px, .5fr) auto;
   gap: 8px;
   margin-bottom: 14px;
+  padding: 12px;
+  border: 1px dashed var(--vp-line-strong);
+  border-radius: var(--vp-radius-sm);
+  background: var(--vp-soft);
 }
 
 .contest-problem-list {
@@ -575,6 +634,86 @@
   margin-bottom: 12px;
 }
 
+html[data-theme='dark'] .contest-status.upcoming {
+  border-color: rgba(251, 191, 36, .25);
+  background: rgba(146, 64, 14, .25);
+  color: #fcd34d;
+}
+
+html[data-theme='dark'] .contest-status.running,
+html[data-theme='dark'] .contest-status.ongoing {
+  border-color: rgba(52, 211, 153, .24);
+  background: rgba(6, 95, 70, .28);
+  color: #6ee7b7;
+}
+
+html[data-theme='dark'] .contest-status.ended {
+  border-color: var(--vp-line);
+  background: var(--vp-soft);
+  color: var(--vp-muted);
+}
+
+html[data-theme='dark'] .contest-registered {
+  border-color: rgba(52, 211, 153, .24);
+  background: rgba(6, 95, 70, .28);
+  color: #6ee7b7;
+}
+
+html[data-theme='dark'] .contest-button.danger {
+  border-color: rgba(248, 113, 113, .24);
+  background: rgba(127, 29, 29, .25);
+  color: #fca5a5;
+}
+
+html[data-theme='dark'] .contest-card-admin button.danger {
+  color: #fca5a5;
+}
+
+html[data-theme='dark'] .contest-score-accepted {
+  color: #86efac;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='system'] .contest-status.upcoming {
+    border-color: rgba(251, 191, 36, .25);
+    background: rgba(146, 64, 14, .25);
+    color: #fcd34d;
+  }
+
+  html[data-theme='system'] .contest-status.running,
+  html[data-theme='system'] .contest-status.ongoing {
+    border-color: rgba(52, 211, 153, .24);
+    background: rgba(6, 95, 70, .28);
+    color: #6ee7b7;
+  }
+
+  html[data-theme='system'] .contest-status.ended {
+    border-color: var(--vp-line);
+    background: var(--vp-soft);
+    color: var(--vp-muted);
+  }
+
+  html[data-theme='system'] .contest-registered {
+    border-color: rgba(52, 211, 153, .24);
+    background: rgba(6, 95, 70, .28);
+    color: #6ee7b7;
+  }
+
+  html[data-theme='system'] .contest-button.danger {
+    border-color: rgba(248, 113, 113, .24);
+    background: rgba(127, 29, 29, .25);
+    color: #fca5a5;
+  }
+
+  html[data-theme='system'] .contest-card-admin button.danger {
+    color: #fca5a5;
+  }
+
+  html[data-theme='system'] .contest-score-accepted {
+    color: #86efac;
+  }
+}
+
 /* 响应式设计 */
 @media (max-width: 768px) {
   .contest-cards-container {
@@ -597,5 +736,18 @@
 
   .contest-detail-header {
     align-items: flex-start;
+  }
+
+  .contest-card-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .contest-card-badges {
+    justify-content: flex-start;
+  }
+
+  .contest-card-admin {
+    flex-wrap: wrap;
   }
 }

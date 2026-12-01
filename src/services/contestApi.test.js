@@ -6,6 +6,7 @@ import {
   getContestStanding,
   getContestSubmission,
   listContestProblems,
+  listMyContestRegistrations,
   listContestSubmissions,
   listContests,
   registerForContest,
@@ -68,6 +69,8 @@ describe('contest API client', () => {
     expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/contest/7/register/', expect.objectContaining({ method: 'POST' }));
     await unregisterFromContest(7);
     expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/contest/7/register/', expect.objectContaining({ method: 'DELETE' }));
+    await listMyContestRegistrations();
+    expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/contest/my-registrations/', expect.any(Object));
 
     await listContestProblems(7);
     expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/contest/7/problems/', expect.any(Object));
