@@ -1,7 +1,9 @@
 import {
   addContestProblem,
+  createContestInvitation,
   createContest,
   deleteContest,
+  downloadContestStandingCsv,
   getContest,
   getContestStanding,
   getContestSubmission,
@@ -10,6 +12,7 @@ import {
   listContestSubmissions,
   listContests,
   registerForContest,
+  registerForContestByInvite,
   removeContestProblem,
   submitContestCode,
   unregisterFromContest,
@@ -89,5 +92,18 @@ describe('contest API client', () => {
     expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/contest/7/submissions/99/', expect.any(Object));
     await getContestStanding(7);
     expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/contest/7/standing/', expect.any(Object));
+
+    await createContestInvitation(7, { max_uses: 2 });
+    expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/contest/7/invitations/', expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse(global.fetch.mock.calls[global.fetch.mock.calls.length - 1][1].body)).toEqual({ max_uses: 2 });
+    await registerForContestByInvite('invite code');
+    expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/contest/invitations/invite%20code/register/', expect.objectContaining({ method: 'POST' }));
+    const csvBlob = new Blob(['rank,username']);
+    global.fetch.mockResolvedValueOnce({ ok: true, blob: async () => csvBlob });
+    await expect(downloadContestStandingCsv(7)).resolves.toBe(csvBlob);
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      'https://api.example.com/contest/7/standing/export.csv',
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Token test-token' }) })
+    );
   });
 });

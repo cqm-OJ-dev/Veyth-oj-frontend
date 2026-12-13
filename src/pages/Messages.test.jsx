@@ -4,17 +4,41 @@ import Messages from './Messages';
 import { LanguageProvider } from '../context/languageContext';
 import {
   getUnreadMessageCount,
+  addGroupMember,
+  createGroup,
+  deleteGroup,
+  getGroup,
+  getUnreadGroupMessageCount,
+  leaveGroup,
   listConversationMessages,
   listConversations,
+  listGroupMessages,
+  listGroups,
+  markGroupRead,
   markConversationRead,
-  sendPrivateMessage
+  removeGroupMember,
+  sendGroupMessage,
+  sendPrivateMessage,
+  updateGroup
 } from '../services/messageService';
 
 jest.mock('../services/messageService', () => ({
   getUnreadMessageCount: jest.fn(),
+  addGroupMember: jest.fn(),
+  createGroup: jest.fn(),
+  deleteGroup: jest.fn(),
+  getGroup: jest.fn(),
+  getUnreadGroupMessageCount: jest.fn(),
+  leaveGroup: jest.fn(),
   listConversationMessages: jest.fn(),
   listConversations: jest.fn(),
+  listGroupMessages: jest.fn(),
+  listGroups: jest.fn(),
+  markGroupRead: jest.fn(),
   markConversationRead: jest.fn(),
+  removeGroupMember: jest.fn(),
+  sendGroupMessage: jest.fn(),
+  updateGroup: jest.fn(),
   sendPrivateMessage: jest.fn()
 }));
 
@@ -46,6 +70,42 @@ describe('Messages', () => {
       }]
     });
     getUnreadMessageCount.mockResolvedValue({ unread_count: 1 });
+    listGroups.mockResolvedValue({ results: [{
+      id: 12,
+      name: '周赛讨论群',
+      description: '比赛交流',
+      owner: 3,
+      member_count: 2,
+      members: [
+        { id: 3, username: 'alice', nickname: 'Alice', role: 'owner' },
+        { id: 8, username: 'bob', nickname: 'Bob', role: 'member' }
+      ],
+      unread_count: 2
+    }] });
+    getUnreadGroupMessageCount.mockResolvedValue({ unread_count: 2 });
+    getGroup.mockResolvedValue({
+      id: 12,
+      name: '周赛讨论群',
+      description: '比赛交流',
+      owner: 3,
+      member_count: 2,
+      members: [
+        { id: 3, username: 'alice', nickname: 'Alice', role: 'owner' },
+        { id: 8, username: 'bob', nickname: 'Bob', role: 'member' }
+      ]
+    });
+    listGroupMessages.mockResolvedValue({ next: null, results: [{
+      id: 41,
+      group: 12,
+      sender_id: 8,
+      sender_username: 'bob',
+      sender_nickname: 'Bob',
+      body: '群里好',
+      created_at: '2026-12-01T10:00:00Z'
+    }] });
+    markGroupRead.mockResolvedValue({ marked_read_at: '2026-12-01T10:00:00Z' });
+    createGroup.mockResolvedValue({ id: 13, name: '新群' });
+    sendGroupMessage.mockResolvedValue({ id: 42, group: 12, body: '大家好' });
     markConversationRead.mockResolvedValue({ marked_read: 1 });
     sendPrivateMessage.mockResolvedValue({ id: 28, conversation_id: 5 });
   });
@@ -64,7 +124,7 @@ describe('Messages', () => {
   test('loads conversations, opens messages and marks the conversation read', async () => {
     renderMessages();
     expect(await screen.findByText('你好')).toBeInTheDocument();
-    expect(screen.getByText('未读 1 条')).toBeInTheDocument();
+    expect(screen.getByText('未读 3 条')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Bob/ }));
     expect(await screen.findByText('你好', { selector: '.messages-bubble p' })).toBeInTheDocument();
@@ -83,10 +143,78 @@ describe('Messages', () => {
     await waitFor(() => expect(listConversationMessages).toHaveBeenCalledWith(5, { pageUrl: undefined }));
   });
 
+  test('loads and sends messages in a group and marks it read', async () => {
+    renderMessages();
+    fireEvent.click(await screen.findByRole('tab', { name: /群组/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /周赛讨论群/ }));
+    expect(await screen.findByText('群里好', { selector: '.messages-bubble p' })).toBeInTheDocument();
+    expect(await screen.findByText('Bob', { selector: '.messages-group-sender' })).toBeInTheDocument();
+    await waitFor(() => expect(markGroupRead).toHaveBeenCalledWith(12));
+
+    fireEvent.change(screen.getByLabelText('消息'), { target: { value: '大家好' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(sendGroupMessage).toHaveBeenCalledWith(12, '大家好'));
+  });
+
+  test('creates a group with initial members by username', async () => {
+    renderMessages();
+    fireEvent.click(await screen.findByRole('tab', { name: /群组/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: '创建群组' })[0]);
+    fireEvent.change(screen.getByLabelText('群组名称'), { target: { value: '新群' } });
+    fireEvent.change(screen.getByLabelText('按用户名添加成员'), { target: { value: 'bob, charlie' } });
+    fireEvent.click(screen.getAllByRole('button', { name: '创建群组' }).slice(-1)[0]);
+
+    await waitFor(() => expect(createGroup).toHaveBeenCalledWith({
+      name: '新群',
+      description: '',
+      member_usernames: ['bob', 'charlie']
+    }));
+    expect(await screen.findByText('周赛讨论群')).toBeInTheDocument();
+  });
+
+  test('lets the group owner add and remove members and edit group details', async () => {
+    renderMessages();
+    fireEvent.click(await screen.findByRole('tab', { name: /群组/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /周赛讨论群/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '群组设置' }));
+    await screen.findByText('Bob', { selector: '.messages-settings-member-name' });
+
+    fireEvent.change(screen.getByLabelText('群组名称'), { target: { value: '改名后的群' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+    await waitFor(() => expect(updateGroup).toHaveBeenCalledWith(12, {
+      name: '改名后的群',
+      description: '比赛交流'
+    }));
+
+    fireEvent.change(screen.getByLabelText('添加成员'), { target: { value: 'charlie' } });
+    fireEvent.click(screen.getByRole('button', { name: '添加成员' }));
+    await waitFor(() => expect(addGroupMember).toHaveBeenCalledWith(12, { username: 'charlie' }));
+    fireEvent.click(screen.getByRole('button', { name: '移除 Bob' }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('确定将 Bob 移出「周赛讨论群」吗？');
+    expect(removeGroupMember).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '确认移除' }));
+    await waitFor(() => expect(removeGroupMember).toHaveBeenCalledWith(12, { user_id: 8 }));
+  });
+
+  test('requires an explicit confirmation before dissolving a group', async () => {
+    renderMessages();
+    fireEvent.click(await screen.findByRole('tab', { name: /群组/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /周赛讨论群/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '群组设置' }));
+    fireEvent.click(screen.getByRole('button', { name: '解散群组' }));
+
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('确认解散群组？');
+    expect(deleteGroup).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '确认解散' }));
+    await waitFor(() => expect(deleteGroup).toHaveBeenCalledWith(12));
+  });
+
   test('does not make private-message requests for signed-out users', () => {
     renderMessages(null);
     expect(screen.getByText('登录后即可查看私信。')).toBeInTheDocument();
     expect(listConversations).not.toHaveBeenCalled();
     expect(getUnreadMessageCount).not.toHaveBeenCalled();
+    expect(listGroups).not.toHaveBeenCalled();
+    expect(getUnreadGroupMessageCount).not.toHaveBeenCalled();
   });
 });

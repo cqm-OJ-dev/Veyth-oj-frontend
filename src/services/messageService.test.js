@@ -1,9 +1,21 @@
 import {
   getUnreadMessageCount,
+  addGroupMember,
+  createGroup,
+  deleteGroup,
+  getGroup,
+  getUnreadGroupMessageCount,
+  leaveGroup,
   listConversationMessages,
   listConversations,
+  listGroupMessages,
+  listGroups,
+  markGroupRead,
   markConversationRead,
-  sendPrivateMessage
+  removeGroupMember,
+  sendGroupMessage,
+  sendPrivateMessage,
+  updateGroup
 } from './messageService';
 
 jest.mock('./authService', () => ({
@@ -76,5 +88,66 @@ describe('private message API client', () => {
     await expect(listConversations({ pageUrl: 'https://attacker.example/messages/' }))
       .rejects.toThrow('Invalid message pagination URL');
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test('uses the documented group endpoints and payloads', async () => {
+    await listGroups();
+    expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/messages/groups/', expect.any(Object));
+
+    await createGroup({
+      name: '周赛讨论群',
+      description: '比赛交流',
+      member_usernames: ['bob']
+    });
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      'https://api.example.com/messages/groups/',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ name: '周赛讨论群', description: '比赛交流', member_usernames: ['bob'] })
+      })
+    );
+
+    await getGroup(3);
+    expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/messages/groups/3/', expect.any(Object));
+    await updateGroup(3, { name: '新名字' });
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      'https://api.example.com/messages/groups/3/',
+      expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ name: '新名字' }) })
+    );
+    await deleteGroup(3);
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      'https://api.example.com/messages/groups/3/',
+      expect.objectContaining({ method: 'DELETE' })
+    );
+
+    await addGroupMember(3, { username: 'bob' });
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      'https://api.example.com/messages/groups/3/members/',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ username: 'bob' }) })
+    );
+    await removeGroupMember(3, { user_id: 8 });
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      'https://api.example.com/messages/groups/3/members/',
+      expect.objectContaining({ method: 'DELETE', body: JSON.stringify({ user_id: 8 }) })
+    );
+    await leaveGroup(3);
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      'https://api.example.com/messages/groups/3/leave/',
+      expect.objectContaining({ method: 'POST', body: '{}' })
+    );
+    await listGroupMessages(3);
+    expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/messages/groups/3/messages/', expect.any(Object));
+    await sendGroupMessage(3, '大家好');
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      'https://api.example.com/messages/groups/3/messages/',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ body: '大家好' }) })
+    );
+    await markGroupRead(3);
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      'https://api.example.com/messages/groups/3/read/',
+      expect.objectContaining({ method: 'POST', body: '{}' })
+    );
+    await getUnreadGroupMessageCount();
+    expect(global.fetch).toHaveBeenLastCalledWith('https://api.example.com/messages/groups/unread-count/', expect.any(Object));
   });
 });

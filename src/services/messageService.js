@@ -83,3 +83,51 @@ export function markConversationRead(conversationId) {
 export function getUnreadMessageCount() {
   return request('/messages/unread-count/');
 }
+
+export function listGroups({ pageUrl } = {}) {
+  return request(pageUrl || '/messages/groups/');
+}
+
+export function getGroup(groupId) {
+  return request(`/messages/groups/${groupId}/`);
+}
+
+export function createGroup(group) {
+  return request('/messages/groups/', jsonOptions('POST', group));
+}
+
+export function updateGroup(groupId, updates) {
+  return request(`/messages/groups/${groupId}/`, jsonOptions('PATCH', updates));
+}
+
+export function deleteGroup(groupId) {
+  return request(`/messages/groups/${groupId}/`, jsonOptions('DELETE'));
+}
+
+export function addGroupMember(groupId, member) {
+  return request(`/messages/groups/${groupId}/members/`, jsonOptions('POST', member));
+}
+
+export function removeGroupMember(groupId, member) {
+  return request(`/messages/groups/${groupId}/members/`, jsonOptions('DELETE', member));
+}
+
+export function leaveGroup(groupId) {
+  return request(`/messages/groups/${groupId}/leave/`, jsonOptions('POST', {}));
+}
+
+export function listGroupMessages(groupId, { pageUrl } = {}) {
+  return request(pageUrl || `/messages/groups/${groupId}/messages/`);
+}
+
+export function sendGroupMessage(groupId, body) {
+  return request(`/messages/groups/${groupId}/messages/`, jsonOptions('POST', { body }));
+}
+
+export function markGroupRead(groupId) {
+  return request(`/messages/groups/${groupId}/read/`, jsonOptions('POST', {}));
+}
+
+export function getUnreadGroupMessageCount() {
+  return request('/messages/groups/unread-count/');
+}

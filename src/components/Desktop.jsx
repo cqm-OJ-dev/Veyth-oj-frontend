@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { BookOpen, Trophy, ListChecks, Code2, MessagesSquare, ShieldCheck, Search, LayoutGrid, Power, X, Bell } from 'lucide-react';
+import { BookOpen, Trophy, ListChecks, Code2, MessagesSquare, ShieldCheck, Search, LayoutGrid, Power, X, Bell, UsersRound } from 'lucide-react';
 import Window from './Window';
 import './Desktop.css';
 import Problems from '../pages/Problems';
@@ -12,13 +12,19 @@ import SubmissionDetail from '../pages/SubmissionDetail';
 import Profile from '../pages/Profile';
 import UserSettings from '../pages/Settings';
 import Messages from '../pages/Messages';
+import Teams from '../pages/Teams';
 import UserAvatar from '../UserAvatar';
 import NotificationCenter from './NotificationCenter';
 import LanguageToggle from './LanguageToggle';
 import { useLanguage } from '../context/languageContext';
 import { normalizeSubmissionStatus, searchContent } from '../services/judgeService';
 import { getUnreadNotificationCount } from '../services/notificationService';
-import { getUnreadMessageCount, listConversations } from '../services/messageService';
+import {
+  getUnreadGroupMessageCount,
+  getUnreadMessageCount,
+  listConversations,
+  listGroups
+} from '../services/messageService';
 import wallpaper from "../assets/wallpaper.jpg";
 
 const APP_LIST = [
@@ -27,6 +33,7 @@ const APP_LIST = [
   { key: 'submissions', i18n: 'apps.submissions', icon: ListChecks, color: 'icon-green', component: Submissions },
   { key: 'ide', i18n: 'apps.ide', icon: Code2, color: 'icon-purple', component: OnlineIDE },
   { key: 'messages', i18n: 'apps.messages', icon: MessagesSquare, color: 'icon-blue', component: Messages },
+  { key: 'teams', i18n: 'apps.teams', icon: UsersRound, color: 'icon-teal', component: Teams },
 ];
 
 const ADMIN_APP = { key: 'admin', i18n: 'apps.admin', icon: ShieldCheck, color: 'icon-teal' };
@@ -91,6 +98,8 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const startSearchRef = useRef(null);
   const messageUnreadSnapshotRef = useRef(new Map());
   const hasMessageUnreadSnapshotRef = useRef(false);
+  const groupUnreadCountRef = useRef(0);
+  const isAuthenticated = Boolean(currentUser);
 
   const activeWindowId = windows.reduce((current, win) => {
     if (!current || win.z > current.z) return win;
@@ -143,6 +152,14 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
       wrappedComponent = (props) => <Component {...props} onOpenSubmission={openSubmission} onOpenProblem={openProblem} />;
     } else if (appKey === 'messages') {
       wrappedComponent = (props) => <Component {...props} currentUser={currentUser} />;
+    } else if (appKey === 'teams') {
+      wrappedComponent = (props) => (
+        <Component
+          {...props}
+          currentUser={currentUser}
+          onOpenContest={(contestId) => openApp('contests', { initialContestId: contestId })}
+        />
+      );
     }
     createWindow({ key: appKey, title, Component: wrappedComponent, props });
   };
@@ -371,62 +388,100 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
 
   useEffect(() => {
     let active = true;
-    if (!currentUser) {
+    if (!isAuthenticated) {
       setUnreadMessages(0);
       setMessageToast(null);
       setMessageCountError('');
       messageUnreadSnapshotRef.current = new Map();
       hasMessageUnreadSnapshotRef.current = false;
+      groupUnreadCountRef.current = 0;
       return undefined;
     }
 
     messageUnreadSnapshotRef.current = new Map();
     hasMessageUnreadSnapshotRef.current = false;
+    groupUnreadCountRef.current = 0;
 
     const pollMessages = async () => {
-      const [conversationsResult, unreadResult] = await Promise.allSettled([
+      const [conversationsResult, unreadResult, groupsResult, groupUnreadResult] = await Promise.allSettled([
         listConversations(),
-        getUnreadMessageCount()
+        getUnreadMessageCount(),
+        listGroups(),
+        getUnreadGroupMessageCount()
       ]);
       if (!active) return;
 
-      if (unreadResult.status === 'fulfilled') {
-        setUnreadMessages(Number(unreadResult.value?.unread_count) || 0);
+      const directUnread = unreadResult.status === 'fulfilled'
+        ? Number(unreadResult.value?.unread_count) || 0
+        : 0;
+      const groupUnread = groupUnreadResult.status === 'fulfilled'
+        ? Number(groupUnreadResult.value?.unread_count) || 0
+        : 0;
+      if (unreadResult.status === 'fulfilled' && groupUnreadResult.status === 'fulfilled') {
+        setUnreadMessages(directUnread + groupUnread);
         setMessageCountError('');
       } else {
-        setMessageCountError(unreadResult.reason?.message || t('messages.loadFailed'));
+        const failed = unreadResult.status === 'rejected' ? unreadResult.reason : groupUnreadResult.reason;
+        setMessageCountError(failed?.message || t('messages.loadFailed'));
       }
 
-      if (conversationsResult.status === 'rejected') {
+      const conversations = conversationsResult.status === 'fulfilled'
+        ? normalizeList(conversationsResult.value, 'conversations') : [];
+      const groups = groupsResult.status === 'fulfilled'
+        ? normalizeList(groupsResult.value, 'groups') : [];
+      if (conversationsResult.status === 'rejected' && groupsResult.status === 'rejected') {
         setMessageCountError(conversationsResult.reason?.message || t('messages.loadFailed'));
         return;
       }
 
-      const conversations = normalizeList(conversationsResult.value, 'conversations');
-      const nextSnapshot = new Map(conversations.map((conversation) => [
-        String(conversation.id),
-        Number(conversation.unread_count) || 0
-      ]));
+      const nextSnapshot = new Map([
+        ...conversations.map((conversation) => [
+          `direct:${conversation.id}`,
+          Number(conversation.unread_count) || 0
+        ]),
+        ...groups.map((group) => [
+          `group:${group.id}`,
+          Number(group.unread_count) || 0
+        ])
+      ]);
       if (hasMessageUnreadSnapshotRef.current) {
-        const newlyUnread = conversations
+        const newlyUnreadDirect = conversations
           .filter((conversation) => (
-            (Number(conversation.unread_count) || 0)
-            > (messageUnreadSnapshotRef.current.get(String(conversation.id)) || 0)
+            (Number(conversation.unread_count) || 0) > (messageUnreadSnapshotRef.current.get(`direct:${conversation.id}`) || 0)
           ))
           .sort((left, right) => (
             new Date(right.latest_message_at || 0) - new Date(left.latest_message_at || 0)
           ));
-        if (newlyUnread.length) {
-          const conversation = newlyUnread[0];
+        const newlyUnreadGroups = groups
+          .filter((group) => (
+            (Number(group.unread_count) || 0) > (messageUnreadSnapshotRef.current.get(`group:${group.id}`) || 0)
+          ))
+          .sort((left, right) => (
+            new Date(right.latest_message_at || 0) - new Date(left.latest_message_at || 0)
+          ));
+        if (newlyUnreadDirect.length) {
+          const conversation = newlyUnreadDirect[0];
           const peer = conversation.peer || {};
           setMessageToast({
             conversationId: conversation.id,
             username: peer.nickname || peer.username || t('messages.unknownUser'),
-            preview: conversation.latest_message || ''
+            preview: conversation.latest_message || '',
+            isGroup: false
+          });
+        } else if (newlyUnreadGroups.length || (
+          groupUnreadResult.status === 'fulfilled' && groupUnread > groupUnreadCountRef.current && groups.length
+        )) {
+          const group = newlyUnreadGroups[0] || groups[0];
+          setMessageToast({
+            groupId: group.id,
+            username: group.name || t('messages.groupsTab'),
+            preview: group.latest_message || '',
+            isGroup: true
           });
         }
       }
       messageUnreadSnapshotRef.current = nextSnapshot;
+      if (groupUnreadResult.status === 'fulfilled') groupUnreadCountRef.current = groupUnread;
       hasMessageUnreadSnapshotRef.current = true;
     };
 
@@ -436,7 +491,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [currentUser?.id, currentUser?.username, t]);
+  }, [currentUser?.id, currentUser?.username, isAuthenticated, t]);
 
   useEffect(() => {
     if (!messageToast) return undefined;
@@ -446,8 +501,12 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
 
   const openMessageToast = () => {
     const conversationId = messageToast?.conversationId;
+    const groupId = messageToast?.groupId;
     setMessageToast(null);
-    openApp('messages', conversationId == null ? {} : { initialConversationId: conversationId });
+    openApp('messages', {
+      ...(conversationId == null ? {} : { initialConversationId: conversationId }),
+      ...(groupId == null ? {} : { initialGroupId: groupId })
+    });
   };
 
   const rendered = useMemo(() => windows.map(win => {
@@ -520,7 +579,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
             <button type="button" className="message-toast-content" onClick={openMessageToast}>
               <span className="message-toast-icon"><Bell size={18} /></span>
               <span className="message-toast-copy">
-                <strong>{t('messages.newMessageToast', { user: messageToast.username })}</strong>
+                <strong>{t(messageToast.isGroup ? 'messages.newGroupMessageToast' : 'messages.newMessageToast', { user: messageToast.username })}</strong>
                 {messageToast.preview && <small>{messageToast.preview}</small>}
               </span>
             </button>

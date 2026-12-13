@@ -151,6 +151,35 @@ export function getContestStanding(contestId) {
   return request(`/contest/${contestId}/standing/`);
 }
 
+export function createContestInvitation(contestId, data = {}) {
+  return request(`/contest/${contestId}/invitations/`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+}
+
+export function registerForContestByInvite(code) {
+  return request(`/contest/invitations/${encodeURIComponent(code)}/register/`, {
+    method: 'POST',
+    body: JSON.stringify({})
+  });
+}
+
+export async function downloadContestStandingCsv(contestId) {
+  const apiRoot = API_BASE.replace(/\/+$/, '');
+  const response = await fetch(`${apiRoot}/contest/${contestId}/standing/export.csv`, {
+    headers: authHeaders()
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
+    const message = (data && data.detail) || (data && data.error) || `HTTP ${response.status}`;
+    throw new Error(typeof message === 'string' ? message : JSON.stringify(message));
+  }
+  return response.blob();
+}
+
 export function normalizeSubmissionStatus(status) {
   if (typeof status !== 'string') return status;
   return status.toLowerCase() === 'judging' ? 'Judging' : status;
@@ -198,7 +227,10 @@ const judgeService = {
   submitContestCode,
   listContestSubmissions,
   getContestSubmission,
-  getContestStanding
+  getContestStanding,
+  createContestInvitation,
+  registerForContestByInvite,
+  downloadContestStandingCsv
 };
 
 export default judgeService;

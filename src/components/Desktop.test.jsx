@@ -4,7 +4,12 @@ import Desktop from './Desktop';
 import { LanguageProvider } from '../context/languageContext';
 import { searchContent } from '../services/judgeService';
 import { getUnreadNotificationCount } from '../services/notificationService';
-import { getUnreadMessageCount, listConversations } from '../services/messageService';
+import {
+  getUnreadGroupMessageCount,
+  getUnreadMessageCount,
+  listConversations,
+  listGroups
+} from '../services/messageService';
 
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }), { virtual: true });
 jest.mock('./Window', () => {
@@ -15,7 +20,8 @@ jest.mock('../pages/Problems', () => () => null);
 jest.mock('../pages/Contests', () => ({ initialContestId }) => `Contest ${initialContestId || ''}`);
 jest.mock('../pages/Submissions', () => () => null);
 jest.mock('../pages/online_ide', () => () => null);
-jest.mock('../pages/Messages', () => ({ initialConversationId }) => `Messages window ${initialConversationId || ''}`);
+jest.mock('../pages/Messages', () => ({ initialConversationId, initialGroupId }) => `Messages window ${initialConversationId || initialGroupId || ''}`);
+jest.mock('../pages/Teams', () => () => 'Teams window');
 jest.mock('../pages/Admin', () => () => null);
 jest.mock('../pages/ProblemDetail', () => ({ problemId }) => `Problem ${problemId}`);
 jest.mock('../pages/SubmissionDetail', () => ({ submissionId }) => `Submission ${submissionId}`);
@@ -31,8 +37,10 @@ jest.mock('../services/notificationService', () => ({
   getUnreadNotificationCount: jest.fn().mockResolvedValue({ unread_count: 0 })
 }));
 jest.mock('../services/messageService', () => ({
+  getUnreadGroupMessageCount: jest.fn(),
   getUnreadMessageCount: jest.fn(),
-  listConversations: jest.fn()
+  listConversations: jest.fn(),
+  listGroups: jest.fn()
 }));
 
 describe('Desktop search and account placement', () => {
@@ -45,7 +53,9 @@ describe('Desktop search and account placement', () => {
       contests: [{ id: 34, title: 'Sample Contest', description: 'A sample contest', status: 'Upcoming' }]
     });
     listConversations.mockResolvedValue({ results: [] });
+    listGroups.mockResolvedValue({ results: [] });
     getUnreadMessageCount.mockResolvedValue({ unread_count: 0 });
+    getUnreadGroupMessageCount.mockResolvedValue({ unread_count: 0 });
   });
 
   afterEach(() => {
@@ -150,6 +160,23 @@ describe('Desktop search and account placement', () => {
     expect(appNames.indexOf('管理后台')).toBeGreaterThan(appNames.indexOf('私信'));
   });
 
+  test('opens Teams from desktop and Start menu before the admin app', async () => {
+    render(
+      <LanguageProvider>
+        <Desktop currentUser={{ id: 2, username: 'alice', is_staff: true }} />
+      </LanguageProvider>
+    );
+
+    const desktopApps = Array.from(document.querySelectorAll('.desktop-icons .desktop-icon'))
+      .map((item) => item.textContent.trim());
+    expect(desktopApps.indexOf('团队')).toBeGreaterThanOrEqual(0);
+    expect(desktopApps.indexOf('管理后台')).toBeGreaterThan(desktopApps.indexOf('团队'));
+
+    fireEvent.click(screen.getByRole('button', { name: '开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '团队' }));
+    expect(await screen.findByTestId('desktop-window')).toHaveTextContent('Teams window');
+  });
+
   test('polls for new private messages and opens the notified conversation', async () => {
     jest.useFakeTimers();
     listConversations.mockResolvedValueOnce({ results: [{
@@ -191,6 +218,42 @@ describe('Desktop search and account placement', () => {
       jest.advanceTimersByTime(5000);
     });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    jest.useRealTimers();
+  });
+
+  test('polls group unread counts and opens the notified group', async () => {
+    jest.useFakeTimers();
+    listGroups.mockResolvedValueOnce({ results: [{
+      id: 17,
+      name: '周赛讨论群',
+      latest_message: '旧消息',
+      unread_count: 0
+    }] });
+
+    renderDesktop();
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    listGroups.mockResolvedValue({ results: [{
+      id: 17,
+      name: '周赛讨论群',
+      latest_message: '群里有新消息',
+      unread_count: 1
+    }] });
+    getUnreadGroupMessageCount.mockResolvedValue({ unread_count: 1 });
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('周赛讨论群 有新群消息');
+    fireEvent.click(screen.getByRole('status').querySelector('.message-toast-content'));
+    expect(screen.getByTestId('desktop-window')).toHaveTextContent('Messages window 17');
     jest.useRealTimers();
   });
 });
