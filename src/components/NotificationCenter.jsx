@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Bell, Check, CheckCheck, ChevronLeft, ChevronRight, ExternalLink, Trash2 } from 'lucide-react';
 import { useLanguage } from '../context/languageContext';
 import {
@@ -20,7 +21,7 @@ const formatDate = (value, language) => (
   value ? new Date(value).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US') : '—'
 );
 
-export default function NotificationCenter({ currentUser, onClose, onUnreadCountChange }) {
+export default function NotificationCenter({ currentUser, onClose, onUnreadCountChange, triggerRef }) {
   const { t, language } = useLanguage();
   const rootRef = useRef(null);
   const [view, setView] = useState('inbox');
@@ -83,11 +84,12 @@ export default function NotificationCenter({ currentUser, onClose, onUnreadCount
 
   useEffect(() => {
     const handler = (event) => {
-      if (rootRef.current && !rootRef.current.contains(event.target)) onClose();
+      if (rootRef.current?.contains(event.target) || triggerRef?.current?.contains(event.target)) return;
+      onClose();
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, [onClose]);
+  }, [onClose, triggerRef]);
 
   useEffect(() => {
     if (view === 'inbox') loadInbox();
@@ -206,7 +208,7 @@ export default function NotificationCenter({ currentUser, onClose, onUnreadCount
     </div>
   );
 
-  return (
+  return createPortal((
     <section className="notification-panel" ref={rootRef} aria-label={t('notifications.title')}>
       <header className="notification-panel-header">
         <div className="notification-heading">
@@ -330,5 +332,5 @@ export default function NotificationCenter({ currentUser, onClose, onUnreadCount
         </div>
       )}
     </section>
-  );
+  ), document.body);
 }

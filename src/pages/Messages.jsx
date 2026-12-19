@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownLeft, ArrowLeft, ArrowUpLeft, MessageCircle, Plus, Send, Settings2, Users, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, ArrowUpLeft, MessageCircle, Plus, RefreshCw, Send, Settings2, UserRound, Users, X } from 'lucide-react';
 import { useLanguage } from '../context/languageContext';
 import {
   getUnreadMessageCount,
@@ -31,6 +31,13 @@ const responseList = (response) => (
 
 const conversationPeer = (conversation) => conversation?.peer || {};
 const groupMembers = (group) => Array.isArray(group?.members) ? group.members : [];
+const avatarSource = (user) => user?.avatar || user?.avatar_url || user?.profile?.avatar || '';
+const sameMessages = (previous, next) => previous.length === next.length
+  && previous.every((message, index) => (
+    String(message.id) === String(next[index]?.id)
+    && message.body === next[index]?.body
+    && message.read_at === next[index]?.read_at
+  ));
 const formatMessageDate = (value, language) => (
   value ? new Date(value).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US', {
     month: 'short',
@@ -39,6 +46,18 @@ const formatMessageDate = (value, language) => (
     minute: '2-digit'
   }) : ''
 );
+
+function MessageAvatar({ src, className = '' }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [src]);
+  return (
+    <span className={className}>
+      {src && !broken
+        ? <img src={src} alt="" onError={() => setBroken(true)} />
+        : <UserRound size={18} aria-hidden="true" />}
+    </span>
+  );
+}
 
 export default function Messages({ currentUser, initialConversationId = null, initialGroupId = null }) {
   const { t, language } = useLanguage();
@@ -55,6 +74,7 @@ export default function Messages({ currentUser, initialConversationId = null, in
   const [nextMessagesUrl, setNextMessagesUrl] = useState(null);
   const [nextGroupMessagesUrl, setNextGroupMessagesUrl] = useState(null);
   const [loadingConversations, setLoadingConversations] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [sending, setSending] = useState(false);
@@ -80,6 +100,8 @@ export default function Messages({ currentUser, initialConversationId = null, in
   const messageListRef = useRef(null);
   const requestIdRef = useRef(0);
   const groupRequestIdRef = useRef(0);
+  const messagesRef = useRef([]);
+  const groupMessagesRef = useRef([]);
 
   const selectedConversation = useMemo(
     () => conversations.find((item) => String(item.id) === String(selectedId)) || null,
@@ -147,20 +169,26 @@ export default function Messages({ currentUser, initialConversationId = null, in
     }
   }, [currentUser, t]);
 
-  const loadMessages = useCallback(async (conversationId, { pageUrl, append = false } = {}) => {
+  const loadMessages = useCallback(async (conversationId, { pageUrl, append = false, quiet = false } = {}) => {
     const requestId = ++requestIdRef.current;
-    setMessageError('');
+    if (!quiet) setMessageError('');
     if (append) setLoadingOlder(true);
-    else setLoadingMessages(true);
+    else if (!quiet) setLoadingMessages(true);
     try {
       const response = await listConversationMessages(conversationId, { pageUrl });
       if (requestId !== requestIdRef.current) return;
       const page = responseList(response);
-      setMessages((current) => append
-        ? [...page.reverse(), ...current]
-        : page.reverse());
+      const orderedPage = page.reverse();
+      const changed = append || !sameMessages(messagesRef.current, orderedPage);
+      if (append) {
+        messagesRef.current = [...orderedPage, ...messagesRef.current];
+        setMessages(messagesRef.current);
+      } else if (changed) {
+        messagesRef.current = orderedPage;
+        setMessages(orderedPage);
+      }
       setNextMessagesUrl(response?.next || null);
-      if (!append) {
+      if (!append && (!quiet || changed)) {
         try {
           await markConversationRead(conversationId);
           await loadUnreadCount();
@@ -179,23 +207,31 @@ export default function Messages({ currentUser, initialConversationId = null, in
     } finally {
       if (requestId === requestIdRef.current) {
         if (append) setLoadingOlder(false);
-        else setLoadingMessages(false);
+        else if (!quiet) setLoadingMessages(false);
       }
     }
   }, [loadUnreadCount, t]);
 
-  const loadGroupMessages = useCallback(async (groupId, { pageUrl, append = false } = {}) => {
+  const loadGroupMessages = useCallback(async (groupId, { pageUrl, append = false, quiet = false } = {}) => {
     const requestId = ++groupRequestIdRef.current;
-    setGroupMessageError('');
+    if (!quiet) setGroupMessageError('');
     if (append) setLoadingOlder(true);
-    else setLoadingMessages(true);
+    else if (!quiet) setLoadingMessages(true);
     try {
       const messagesResult = await listGroupMessages(groupId, { pageUrl });
       if (requestId !== groupRequestIdRef.current) return;
       const page = responseList(messagesResult);
-      setGroupMessages((current) => append ? [...page.reverse(), ...current] : page.reverse());
+      const orderedPage = page.reverse();
+      const changed = append || !sameMessages(groupMessagesRef.current, orderedPage);
+      if (append) {
+        groupMessagesRef.current = [...orderedPage, ...groupMessagesRef.current];
+        setGroupMessages(groupMessagesRef.current);
+      } else if (changed) {
+        groupMessagesRef.current = orderedPage;
+        setGroupMessages(orderedPage);
+      }
       setNextGroupMessagesUrl(messagesResult?.next || null);
-      if (!append) {
+      if (!append && (!quiet || changed)) {
         try {
           await markGroupRead(groupId);
           await loadUnreadCount();
@@ -213,7 +249,7 @@ export default function Messages({ currentUser, initialConversationId = null, in
     } finally {
       if (requestId === groupRequestIdRef.current) {
         if (append) setLoadingOlder(false);
-        else setLoadingMessages(false);
+        else if (!quiet) setLoadingMessages(false);
       }
     }
   }, [loadUnreadCount, t]);
@@ -228,21 +264,20 @@ export default function Messages({ currentUser, initialConversationId = null, in
       setSelectedGroupId(null);
       setMessages([]);
       setGroupMessages([]);
+      messagesRef.current = [];
+      groupMessagesRef.current = [];
       return undefined;
     }
     loadConversations();
     loadGroups();
-    const timer = window.setInterval(() => {
-      loadConversations({ quiet: true });
-      loadGroups({ quiet: true });
-    }, 20000);
-    return () => window.clearInterval(timer);
+    return undefined;
   }, [currentUser, loadConversations, loadGroups]);
 
   useEffect(() => {
     if (!selectedId) {
       requestIdRef.current += 1;
       setMessages([]);
+      messagesRef.current = [];
       setNextMessagesUrl(null);
       setReadError('');
       return undefined;
@@ -255,6 +290,7 @@ export default function Messages({ currentUser, initialConversationId = null, in
     if (!selectedGroupId || newGroup) {
       groupRequestIdRef.current += 1;
       setGroupMessages([]);
+      groupMessagesRef.current = [];
       setNextGroupMessagesUrl(null);
       return undefined;
     }
@@ -271,15 +307,29 @@ export default function Messages({ currentUser, initialConversationId = null, in
     };
   }, [loadGroupMessages, newGroup, selectedGroupId, t]);
 
+  const refreshMessages = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        loadConversations({ quiet: true }),
+        loadGroups({ quiet: true }),
+        ...(selectedId ? [loadMessages(selectedId, { quiet: true })] : []),
+        ...(selectedGroupId ? [loadGroupMessages(selectedGroupId, { quiet: true })] : [])
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   useEffect(() => {
     if (!selectedId || newConversation) return undefined;
-    const timer = window.setInterval(() => loadMessages(selectedId), 15000);
+    const timer = window.setInterval(() => loadMessages(selectedId, { quiet: true }), 30000);
     return () => window.clearInterval(timer);
   }, [loadMessages, newConversation, selectedId]);
 
   useEffect(() => {
     if (!selectedGroupId || newGroup) return undefined;
-    const timer = window.setInterval(() => loadGroupMessages(selectedGroupId), 15000);
+    const timer = window.setInterval(() => loadGroupMessages(selectedGroupId, { quiet: true }), 30000);
     return () => window.clearInterval(timer);
   }, [loadGroupMessages, newGroup, selectedGroupId]);
 
@@ -304,6 +354,7 @@ export default function Messages({ currentUser, initialConversationId = null, in
     setSelectedGroupId(null);
     setNewGroup(false);
     setMessages([]);
+    messagesRef.current = [];
     setRecipientId('');
     setRecipientType('username');
     setNewConversation(true);
@@ -546,6 +597,9 @@ export default function Messages({ currentUser, initialConversationId = null, in
         </div>
         <div className="messages-header-actions">
           <span className="messages-unread-total">{t('messages.unreadCount', { count: unreadCount + groupUnreadCount })}</span>
+          <button type="button" className="messages-refresh-button" onClick={refreshMessages} disabled={refreshing} aria-label={t('messages.refresh')} title={t('messages.refresh')}>
+            <RefreshCw size={15} className={refreshing ? 'spinning' : ''} />
+          </button>
           <button type="button" className="messages-new-button" onClick={section === 'groups' ? startNewGroup : startNewConversation}>
             <Plus size={16} />{t(section === 'groups' ? 'messages.createGroup' : 'messages.newMessage')}
           </button>
@@ -590,9 +644,7 @@ export default function Messages({ currentUser, initialConversationId = null, in
                           className={`messages-conversation ${String(selectedId) === String(conversation.id) ? 'active' : ''}`}
                           onClick={() => openConversation(conversation.id)}
                         >
-                          <span className="messages-avatar">
-                            {peer.avatar ? <img src={peer.avatar} alt="" /> : <span>{name.slice(0, 1).toUpperCase()}</span>}
-                          </span>
+                          <MessageAvatar className="messages-avatar" src={avatarSource(peer)} />
                           <span className="messages-conversation-copy">
                             <strong>{name}</strong>
                             <small>{conversation.latest_message || t('messages.noMessages')}</small>
@@ -767,7 +819,13 @@ export default function Messages({ currentUser, initialConversationId = null, in
                           : message.sender_username === currentUser.username;
                         return (
                           <article key={message.id} className={`messages-bubble-row ${ownMessage ? 'outgoing' : ''}`}>
-                            {!ownMessage && <span className="messages-mini-avatar">{(message.sender_nickname || message.sender_username || 'U').slice(0, 1).toUpperCase()}</span>}
+                            {!ownMessage && <MessageAvatar
+                              className="messages-mini-avatar"
+                              src={avatarSource(groupMembers(selectedGroup).find((member) => (
+                                String(member.id) === String(message.sender_id)
+                                || member.username === message.sender_username
+                              )))}
+                            />}
                             <div className="messages-bubble">
                               {!ownMessage && <strong className="messages-group-sender">{message.sender_nickname || message.sender_username}</strong>}
                               <p>{message.body}</p>
@@ -820,7 +878,7 @@ export default function Messages({ currentUser, initialConversationId = null, in
                         <div className="messages-settings-member-list">
                           {groupMembers(selectedGroup).map((member) => (
                             <div className="messages-settings-member" key={member.id}>
-                              <span className="messages-settings-member-avatar">{(member.nickname || member.username || '?').slice(0, 1).toUpperCase()}</span>
+                              <MessageAvatar className="messages-settings-member-avatar" src={avatarSource(member)} />
                               <span className="messages-settings-member-name">{member.nickname || member.username}</span>
                               {member.role === 'owner'
                                 ? <small className="messages-settings-owner">{t('messages.groupOwner')}</small>
@@ -892,11 +950,7 @@ export default function Messages({ currentUser, initialConversationId = null, in
                 <button type="button" className="messages-back-button" onClick={() => setSelectedId(null)} aria-label={t('messages.back')}>
                   <ArrowLeft size={17} />
                 </button>
-                <span className="messages-avatar large">
-                  {conversationPeer(selectedConversation).avatar
-                    ? <img src={conversationPeer(selectedConversation).avatar} alt="" />
-                    : <span>{(conversationPeer(selectedConversation).nickname || conversationPeer(selectedConversation).username || '?').slice(0, 1).toUpperCase()}</span>}
-                </span>
+                <MessageAvatar className="messages-avatar large" src={avatarSource(conversationPeer(selectedConversation))} />
                 <div className="messages-thread-title">
                   <strong>{conversationPeer(selectedConversation).nickname || conversationPeer(selectedConversation).username || t('messages.unknownUser')}</strong>
                   <small>@{conversationPeer(selectedConversation).username || conversationPeer(selectedConversation).id || '—'}</small>
@@ -916,9 +970,7 @@ export default function Messages({ currentUser, initialConversationId = null, in
                           : message.sender_username === currentUser.username;
                         return (
                           <article key={message.id} className={`messages-bubble-row ${ownMessage ? 'outgoing' : ''}`}>
-                            {!ownMessage && <span className="messages-mini-avatar">
-                              {(message.sender_nickname || message.sender_username || 'U').slice(0, 1).toUpperCase()}
-                            </span>}
+                            {!ownMessage && <MessageAvatar className="messages-mini-avatar" src={avatarSource(conversationPeer(selectedConversation))} />}
                             <div className="messages-bubble">
                               <p>{message.body}</p>
                               <time>{formatMessageDate(message.created_at, language)}</time>

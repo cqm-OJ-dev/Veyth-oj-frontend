@@ -123,6 +123,8 @@
  
 .taskbar {
     position: absolute;
+    z-index: 90;
+    box-sizing: border-box;
     bottom: 0;
     left: 0;
     width: 100%;
@@ -172,6 +174,9 @@
     display: flex;
     gap: 8px;
     margin-left: 20px;
+    min-width: 0;
+    max-width: min(58vw, 900px);
+    overflow-x: auto;
 }
  
 .taskbar-item {
@@ -197,6 +202,10 @@
     display: flex;
     align-items: center;
     gap: 14px;
+}
+
+.start-menu {
+    z-index: 9100;
 }
  
 .tray {

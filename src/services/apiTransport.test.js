@@ -73,15 +73,46 @@ describe('shared WebSocket API transport', () => {
       method: 'POST',
       path: '/contest/',
       query: { page: '2', status: 'Running' },
-      headers: expect.objectContaining({ authorization: 'Bearer supplied-token' }),
+      headers: expect.arrayContaining([
+        ['authorization', 'Bearer supplied-token'],
+        ['content-type', 'application/json']
+      ]),
       body: { title: 'Weekly', contest_format: 'OI' }
     }));
 
-    socket.respond({ id: envelope.id, status: 201, headers: { 'content-type': 'application/json' }, body: { id: 4 } });
+    socket.respond({
+      id: envelope.id,
+      status: 201,
+      headers: [['content-type', 'application/json'], ['x-request-id', 'req-4']],
+      body: { id: 4 }
+    });
     const response = await request;
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ id: 4 });
+    expect(response.headers.get('x-request-id')).toBe('req-4');
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test('preserves authenticated request headers and unauthorized response status', async () => {
+    const request = apiFetch('https://api.example.com/messages/unread-count/', {
+      headers: { Authorization: 'Bearer profile-token' }
+    });
+    const socket = MockWebSocket.instances[0];
+    socket.open();
+    await waitFor(() => expect(socket.sent).toHaveLength(1));
+    const envelope = JSON.parse(socket.sent[0]);
+    expect(envelope.headers).toContainEqual(['authorization', 'Bearer profile-token']);
+
+    socket.respond({
+      id: envelope.id,
+      status: 401,
+      headers: [['content-type', 'application/json']],
+      body: { detail: 'Authentication credentials were not provided.' }
+    });
+    const response = await request;
+    expect(response.status).toBe(401);
+    expect(response.ok).toBe(false);
+    expect(await response.json()).toEqual({ detail: 'Authentication credentials were not provided.' });
   });
 
   test('falls back to REST only when WebSocket is unavailable before sending', async () => {
@@ -131,7 +162,7 @@ describe('shared WebSocket API transport', () => {
     await waitFor(() => expect(socket.sent).toHaveLength(1));
     const envelope = JSON.parse(socket.sent[0]);
 
-    expect(envelope.headers['content-type']).toBe('multipart/form-data');
+    expect(envelope.headers).toContainEqual(['content-type', 'multipart/form-data']);
     expect(envelope.body).toEqual({
       title: 'ZIP problem',
       test_case_file: {

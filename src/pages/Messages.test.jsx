@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Messages from './Messages';
 import { LanguageProvider } from '../context/languageContext';
 import {
@@ -111,6 +111,7 @@ describe('Messages', () => {
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     jest.clearAllMocks();
     window.localStorage.removeItem('veyth-language');
   });
@@ -124,12 +125,62 @@ describe('Messages', () => {
   test('loads conversations, opens messages and marks the conversation read', async () => {
     renderMessages();
     expect(await screen.findByText('你好')).toBeInTheDocument();
+    expect(document.querySelector('.messages-avatar svg')).toBeInTheDocument();
     expect(screen.getByText('未读 3 条')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Bob/ }));
     expect(await screen.findByText('你好', { selector: '.messages-bubble p' })).toBeInTheDocument();
     await waitFor(() => expect(markConversationRead).toHaveBeenCalledWith(5));
     expect(listConversationMessages).toHaveBeenCalledWith(5, { pageUrl: undefined });
+  });
+
+  test('shows profile photos instead of text initials in direct message avatars', async () => {
+    listConversations.mockResolvedValueOnce({
+      count: 1,
+      results: [{
+        id: 5,
+        peer: { id: 8, username: 'bob', nickname: 'Bob', avatar: 'https://example.test/bob.png' },
+        latest_message: '你好',
+        unread_count: 0
+      }]
+    });
+    renderMessages();
+    fireEvent.click(await screen.findByRole('button', { name: /Bob/ }));
+
+    await screen.findByText('你好', { selector: '.messages-bubble p' });
+    expect(document.querySelector('.messages-avatar img')).toHaveAttribute('src', 'https://example.test/bob.png');
+    expect(document.querySelector('.messages-mini-avatar img')).toHaveAttribute('src', 'https://example.test/bob.png');
+  });
+
+  test('quietly refreshes an open thread every 30 seconds without showing a loading screen', async () => {
+    jest.useFakeTimers();
+    renderMessages();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Bob/ }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    listConversationMessages.mockClear();
+
+    await act(async () => {
+      jest.advanceTimersByTime(29999);
+      await Promise.resolve();
+    });
+    expect(listConversationMessages).not.toHaveBeenCalled();
+
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(listConversationMessages).toHaveBeenCalledWith(5, { pageUrl: undefined });
+    expect(document.querySelector('.messages-thread-empty')).not.toBeInTheDocument();
   });
 
   test('starts a new conversation using recipient username and message body', async () => {

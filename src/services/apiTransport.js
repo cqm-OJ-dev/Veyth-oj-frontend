@@ -80,7 +80,7 @@ function rejectSocketRequests(socket, error) {
 
 function createResponse(message) {
   const status = Number(message.status) || 200;
-  const headers = new Headers(message.headers || {});
+  const headers = new Headers(message.headers || []);
   let body;
 
   if (typeof message.body_base64 === 'string') {
@@ -227,7 +227,7 @@ async function requestOverSocket(url, options = {}) {
     method: String(options.method || 'GET').toUpperCase(),
     path: new URL(path, API_BASE).pathname,
     query: Object.fromEntries(new URLSearchParams(new URL(path, API_BASE).search)),
-    headers: Object.fromEntries(headers.entries()),
+    headers: [...headers.entries()],
     ...(body == null || body === '' ? {} : { body })
   };
   const serialized = JSON.stringify(envelope);
