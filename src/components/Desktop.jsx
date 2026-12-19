@@ -107,7 +107,8 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const [iconPositions, setIconPositions] = useState({});      // {key:{x,y}} 来自后端
   const [desktopFiles, setDesktopFiles] = useState([]);        // 桌面上的文件/文件夹
   const [contextMenu, setContextMenu] = useState(null);        // {x,y,target:{type,key/id}}
-  const [dragState, setDragState] = useState(null);            // {key,startX,startY,originX,originY,moved}
+  const [dragState, setDragState] = useState(null);            // {key,startX,startY,grabX,grabY,moved}
+  const [dragPos, setDragPos] = useState(null);                // 拖拽中的实时位置 {x,y}
   const [editingFileId, setEditingFileId] = useState(null);    // 正在重命名的文件
   const [editName, setEditName] = useState('');
   const positionsRef = useRef(iconPositions);
@@ -391,30 +392,37 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   // 位置变化同步到 ref（拖拽结束时据此落库）
   useEffect(() => { positionsRef.current = iconPositions; }, [iconPositions]);
 
-  // 拖拽：mousemove 实时更新位置，mouseup 结束并触发保存
+  // 拖拽：拖拽中 fixed 实时跟随鼠标（丝滑），松手吸附到网格并落库
   useEffect(() => {
+    if (!dragState) return undefined;
     const onMove = (e) => {
-      if (!dragState) return;
       const dx = e.clientX - dragState.startX;
       const dy = e.clientY - dragState.startY;
       if (!dragState.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
-      const rawX = Math.max(0, dragState.originX + dx);
-      const rawY = Math.max(0, dragState.originY + dy);
-      const x = Math.round(rawX / GRID) * GRID;
-      const y = Math.round(rawY / GRID) * GRID;
-      setIconPositions(prev => ({ ...prev, [dragState.key]: { x, y } }));
       if (!dragState.moved) setDragState(prev => prev ? { ...prev, moved: true } : null);
+      // 拖拽中用鼠标当前位置（相对桌面容器），不吸附
+      const desktop = document.querySelector('.desktop-icons');
+      const rect = desktop ? desktop.getBoundingClientRect() : { left: 35, top: 35 };
+      const x = Math.max(0, e.clientX - rect.left - dragState.grabX);
+      const y = Math.max(0, e.clientY - rect.top - dragState.grabY);
+      setDragPos({ x, y });
     };
     const onUp = () => {
-      if (!dragState) return;
       const moved = dragState.moved;
+      const key = dragState.key;
       setDragState(null);
-      if (moved) {
-        // 用最新位置落库
-        const next = positionsRef.current;
-        const icons = Object.entries(next).map(([k, p]) => ({ key: k, x: p.x, y: p.y }));
-        setIconPositions({ ...next });
-        if (currentUser) desktopService.saveIcons(icons).catch(() => {});
+      setDragPos(null);
+      if (moved && dragPos) {
+        // 松手吸附到网格，转成绝对定位并保存
+        const x = Math.round(dragPos.x / GRID) * GRID;
+        const y = Math.round(dragPos.y / GRID) * GRID;
+        const next = { ...positionsRef.current, [key]: { x, y } };
+        setIconPositions(next);
+        positionsRef.current = next;
+        if (currentUser) {
+          const icons = Object.entries(next).map(([k, p]) => ({ key: k, x: p.x, y: p.y }));
+          desktopService.saveIcons(icons).catch(() => {});
+        }
       }
     };
     window.addEventListener('mousemove', onMove);
@@ -423,7 +431,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [dragState, currentUser]);
+  }, [dragState, dragPos, currentUser]);
 
   // 点击空白处关闭右键菜单
   useEffect(() => {
@@ -437,10 +445,39 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     };
   }, [contextMenu]);
 
-  const startDrag = (e, key) => {
+  const startDrag = (e, key, positioned) => {
     if (e.button !== 0) return;
-    const pos = iconPositions[key] || { x: 0, y: 0 };
-    setDragState({ key, startX: e.clientX, startY: e.clientY, originX: pos.x, originY: pos.y, moved: false });
+    // 抓取点相对图标左上角的偏移，保证拖拽不跳位
+    const iconEl = e.currentTarget;
+    const iconRect = iconEl.getBoundingClientRect();
+    const desktop = document.querySelector('.desktop-icons');
+    const rect = desktop ? desktop.getBoundingClientRect() : { left: 35, top: 35 };
+    const grabX = e.clientX - iconRect.left;
+    const grabY = e.clientY - iconRect.top;
+    // 当前图标在容器内的位置（未定位的图标用它在 grid 中的实际位置）
+    const originX = positioned ? iconPositions[key].x : iconRect.left - rect.left;
+    const originY = positioned ? iconPositions[key].y : iconRect.top - rect.top;
+    setDragPos({ x: originX, y: originY });
+    setDragState({ key, startX: e.clientX, startY: e.clientY, grabX, grabY, moved: false });
+  };
+
+  // 图标的 class + style：拖拽中 fixed 跟随鼠标；有保存位置则 absolute；否则随 grid 排列
+  const iconProps = (key) => {
+    const dragging = dragState?.key === key;
+    const positioned = Boolean(iconPositions[key]);
+    const cls = `desktop-icon${dragging ? ' dragging' : positioned ? ' positioned' : ''}`;
+    let style;
+    if (dragging && dragPos) {
+      // fixed 跟随鼠标：相对视口坐标
+      const desktop = document.querySelector('.desktop-icons');
+      const rect = desktop ? desktop.getBoundingClientRect() : { left: 35, top: 35 };
+      style = { left: rect.left + dragPos.x, top: rect.top + dragPos.y };
+    } else if (positioned) {
+      style = { left: iconPositions[key].x, top: iconPositions[key].y };
+    } else {
+      style = undefined;
+    }
+    return { className: cls, style };
   };
 
   const handleContextMenu = (e, target) => {
@@ -701,16 +738,16 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         className="desktop-icons"
         onContextMenu={(e) => handleContextMenu(e, { type: 'desktop' })}
       >
-        {APP_LIST.map((app, idx) => {
+        {APP_LIST.map((app) => {
           const AppIcon = app.icon;
-          const pos = iconPositions[app.key] || { x: 0, y: idx * GRID };
+          const ip = iconProps(app.key);
           return (
             <div
               key={app.key}
-              className={`desktop-icon${dragState?.key === app.key ? ' dragging' : ''}`}
-              style={{ left: pos.x, top: pos.y }}
+              className={ip.className}
+              style={ip.style}
               title={app.key === 'messages' ? messageCountError || undefined : undefined}
-              onMouseDown={(e) => startDrag(e, app.key)}
+              onMouseDown={(e) => startDrag(e, app.key, Boolean(iconPositions[app.key]))}
               onDoubleClick={() => { if (!dragState?.moved) openApp(app.key); }}
               onContextMenu={(e) => handleContextMenu(e, { type: 'app', key: app.key, name: t(app.i18n) })}
             >
@@ -725,12 +762,12 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
           );
         })}
         {currentUser?.is_staff && (() => {
-          const pos = iconPositions['admin'] || { x: 0, y: APP_LIST.length * GRID };
+          const ip = iconProps('admin');
           return (
           <div
-            className={`desktop-icon${dragState?.key === 'admin' ? ' dragging' : ''}`}
-            style={{ left: pos.x, top: pos.y }}
-            onMouseDown={(e) => startDrag(e, 'admin')}
+            className={ip.className}
+            style={ip.style}
+            onMouseDown={(e) => startDrag(e, 'admin', Boolean(iconPositions['admin']))}
             onDoubleClick={() => { if (!dragState?.moved) openApp('admin'); }}
             onContextMenu={(e) => handleContextMenu(e, { type: 'app', key: 'admin', name: t(ADMIN_APP.i18n) })}
           >
@@ -741,15 +778,16 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
           </div>
           );
         })()}
-        {desktopFiles.map((file, idx) => {
-          const pos = iconPositions[`file-${file.id}`] || { x: GRID, y: idx * GRID };
+        {desktopFiles.map((file) => {
+          const fkey = `file-${file.id}`;
+          const ip = iconProps(fkey);
           const FileIcon = file.kind === 'folder' ? LayoutGrid : BookOpen;
           return (
             <div
               key={file.id}
-              className={`desktop-icon${dragState?.key === `file-${file.id}` ? ' dragging' : ''}`}
-              style={{ left: pos.x, top: pos.y }}
-              onMouseDown={(e) => startDrag(e, `file-${file.id}`)}
+              className={ip.className}
+              style={ip.style}
+              onMouseDown={(e) => startDrag(e, fkey, Boolean(iconPositions[fkey]))}
               onDoubleClick={() => {
                 if (dragState?.moved) return;
                 if (file.kind === 'folder') loadDesktop();
@@ -780,7 +818,6 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
             </div>
           );
         })}
-        )}
         {messageToast && (
           <div className="message-toast" role="status">
             <button type="button" className="message-toast-content" onClick={openMessageToast}>

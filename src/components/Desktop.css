@@ -35,12 +35,18 @@
     left: 35px;
     right: 0;
     bottom: 92px;
-    /* 图标按绝对坐标自由摆放（Windows 风格拖拽 + 位置持久化） */
+    /* 默认按列整齐排列；拖拽过的图标才脱离网格自由定位 */
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(auto-fill, 106px);
+    grid-auto-columns: 90px;
+    gap: 6px 16px;
+    align-content: start;
     overflow: hidden;
 }
 
 .desktop-icon {
-    position: absolute;
+    position: relative;
     width: 90px;
     box-sizing: border-box;
     padding: 10px 8px;
@@ -51,11 +57,19 @@
     user-select: none;
 }
 
+/* 被拖拽过、保存了位置的图标：脱离网格，按像素坐标固定 */
+.desktop-icon.positioned {
+    position: absolute;
+}
+
+/* 拖拽中：fixed 跟随鼠标，丝滑无动画 */
 .desktop-icon.dragging {
+    position: fixed;
     background: rgba(255, 255, 255, .2);
     box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
     z-index: 50;
     transition: none;
+    pointer-events: none;
 }
 
 .icon-rename-input {
