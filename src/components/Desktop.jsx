@@ -26,6 +26,8 @@ import {
   listGroups
 } from '../services/messageService';
 import wallpaper from "../assets/wallpaper.jpg";
+import { desktopService } from '../services/desktopService';
+import TextEditorWindow from './TextEditorWindow';
 
 const APP_LIST = [
   { key: 'problems', i18n: 'apps.problems', icon: BookOpen, color: 'icon-blue', component: Problems },
@@ -100,6 +102,16 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const hasMessageUnreadSnapshotRef = useRef(false);
   const groupUnreadCountRef = useRef(0);
   const isAuthenticated = Boolean(currentUser);
+
+  // ---- 桌面图标拖拽 / 右键菜单 / 虚拟文件 ----
+  const [iconPositions, setIconPositions] = useState({});      // {key:{x,y}} 来自后端
+  const [desktopFiles, setDesktopFiles] = useState([]);        // 桌面上的文件/文件夹
+  const [contextMenu, setContextMenu] = useState(null);        // {x,y,target:{type,key/id}}
+  const [dragState, setDragState] = useState(null);            // {key,startX,startY,originX,originY,moved}
+  const [editingFileId, setEditingFileId] = useState(null);    // 正在重命名的文件
+  const [editName, setEditName] = useState('');
+  const positionsRef = useRef(iconPositions);
+  const GRID = 96;   // 网格吸附步长（与 CSS 图标列宽一致）
 
   const activeWindowId = windows.reduce((current, win) => {
     if (!current || win.z > current.z) return win;
@@ -358,6 +370,140 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     return () => window.clearInterval(timer);
   }, []);
 
+  // ---- 桌面图标：从后端加载位置与文件 ----
+  const loadDesktop = useCallback(async () => {
+    if (!currentUser) return;
+    try {
+      const [positions, files] = await Promise.all([
+        desktopService.getIcons(),
+        desktopService.listFiles(),
+      ]);
+      setIconPositions(positions || {});
+      positionsRef.current = positions || {};
+      setDesktopFiles(Array.isArray(files) ? files : []);
+    } catch (_) {
+      // 未登录/后端不可用时使用本地默认布局，不影响桌面使用
+    }
+  }, [currentUser]);
+
+  useEffect(() => { loadDesktop(); }, [loadDesktop]);
+
+  // 位置变化同步到 ref（拖拽结束时据此落库）
+  useEffect(() => { positionsRef.current = iconPositions; }, [iconPositions]);
+
+  // 拖拽：mousemove 实时更新位置，mouseup 结束并触发保存
+  useEffect(() => {
+    const onMove = (e) => {
+      if (!dragState) return;
+      const dx = e.clientX - dragState.startX;
+      const dy = e.clientY - dragState.startY;
+      if (!dragState.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+      const rawX = Math.max(0, dragState.originX + dx);
+      const rawY = Math.max(0, dragState.originY + dy);
+      const x = Math.round(rawX / GRID) * GRID;
+      const y = Math.round(rawY / GRID) * GRID;
+      setIconPositions(prev => ({ ...prev, [dragState.key]: { x, y } }));
+      if (!dragState.moved) setDragState(prev => prev ? { ...prev, moved: true } : null);
+    };
+    const onUp = () => {
+      if (!dragState) return;
+      const moved = dragState.moved;
+      setDragState(null);
+      if (moved) {
+        // 用最新位置落库
+        const next = positionsRef.current;
+        const icons = Object.entries(next).map(([k, p]) => ({ key: k, x: p.x, y: p.y }));
+        setIconPositions({ ...next });
+        if (currentUser) desktopService.saveIcons(icons).catch(() => {});
+      }
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [dragState, currentUser]);
+
+  // 点击空白处关闭右键菜单
+  useEffect(() => {
+    if (!contextMenu) return undefined;
+    const close = () => setContextMenu(null);
+    window.addEventListener('mousedown', close);
+    window.addEventListener('contextmenu', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('contextmenu', close);
+    };
+  }, [contextMenu]);
+
+  const startDrag = (e, key) => {
+    if (e.button !== 0) return;
+    const pos = iconPositions[key] || { x: 0, y: 0 };
+    setDragState({ key, startX: e.clientX, startY: e.clientY, originX: pos.x, originY: pos.y, moved: false });
+  };
+
+  const handleContextMenu = (e, target) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const x = Math.min(e.clientX, window.innerWidth - 200);
+    const y = Math.min(e.clientY, window.innerHeight - 180);
+    setContextMenu({ x, y, target });
+  };
+
+  const createDesktopItem = async (kind) => {
+    setContextMenu(null);
+    if (!currentUser) return;
+    const name = kind === 'folder' ? '新建文件夹' : '新建文本文档.txt';
+    try {
+      const file = await desktopService.createFile(name, kind, null, {
+        x: 20, y: 20 + desktopFiles.length * GRID,
+      });
+      setDesktopFiles(prev => [...prev, file]);
+      if (kind !== 'folder') openTextFile(file);
+    } catch (_) { /* 忽略创建失败 */ }
+  };
+
+  const openTextFile = (file) => {
+    createWindow({
+      key: `text-${file.id}`,
+      title: file.name,
+      Component: TextEditorWindow,
+      props: {
+        fileId: file.id, initialName: file.name, initialContent: file.content || '',
+        onSave: async (name, content) => {
+          const updated = await desktopService.updateFile(file.id, { name, content });
+          setDesktopFiles(prev => prev.map(f => f.id === file.id ? { ...f, ...updated } : f));
+        },
+      },
+    });
+  };
+
+  const deleteDesktopItem = async (file) => {
+    setContextMenu(null);
+    if (!currentUser) return;
+    try {
+      await desktopService.deleteFile(file.id);
+      setDesktopFiles(prev => prev.filter(f => f.id !== file.id && f.parent !== file.id));
+    } catch (_) { /* 忽略删除失败 */ }
+  };
+
+  const startRename = (file) => {
+    setContextMenu(null);
+    setEditingFileId(file.id);
+    setEditName(file.name);
+  };
+
+  const commitRename = async (file) => {
+    setEditingFileId(null);
+    const name = editName.trim();
+    if (!name || name === file.name) return;
+    try {
+      const updated = await desktopService.updateFile(file.id, { name });
+      setDesktopFiles(prev => prev.map(f => f.id === file.id ? { ...f, ...updated } : f));
+    } catch (_) { /* 忽略改名失败 */ }
+  };
+
   const refreshUnreadNotifications = useCallback(async () => {
     if (!currentUser) {
       setUnreadNotifications(0);
@@ -551,11 +697,23 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         }}
       />
 
-      <div className="desktop-icons">
-        {APP_LIST.map(app => {
+      <div
+        className="desktop-icons"
+        onContextMenu={(e) => handleContextMenu(e, { type: 'desktop' })}
+      >
+        {APP_LIST.map((app, idx) => {
           const AppIcon = app.icon;
+          const pos = iconPositions[app.key] || { x: 0, y: idx * GRID };
           return (
-            <div key={app.key} className="desktop-icon" title={app.key === 'messages' ? messageCountError || undefined : undefined} onDoubleClick={() => openApp(app.key)}>
+            <div
+              key={app.key}
+              className={`desktop-icon${dragState?.key === app.key ? ' dragging' : ''}`}
+              style={{ left: pos.x, top: pos.y }}
+              title={app.key === 'messages' ? messageCountError || undefined : undefined}
+              onMouseDown={(e) => startDrag(e, app.key)}
+              onDoubleClick={() => { if (!dragState?.moved) openApp(app.key); }}
+              onContextMenu={(e) => handleContextMenu(e, { type: 'app', key: app.key, name: t(app.i18n) })}
+            >
               <div className={`icon-visual ${app.color}`}>
                 <AppIcon size={30} strokeWidth={2} />
               </div>
@@ -566,13 +724,62 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
             </div>
           );
         })}
-        {currentUser?.is_staff && (
-          <div className="desktop-icon" onDoubleClick={() => openApp('admin')}>
+        {currentUser?.is_staff && (() => {
+          const pos = iconPositions['admin'] || { x: 0, y: APP_LIST.length * GRID };
+          return (
+          <div
+            className={`desktop-icon${dragState?.key === 'admin' ? ' dragging' : ''}`}
+            style={{ left: pos.x, top: pos.y }}
+            onMouseDown={(e) => startDrag(e, 'admin')}
+            onDoubleClick={() => { if (!dragState?.moved) openApp('admin'); }}
+            onContextMenu={(e) => handleContextMenu(e, { type: 'app', key: 'admin', name: t(ADMIN_APP.i18n) })}
+          >
             <div className={`icon-visual ${ADMIN_APP.color}`}>
               <AdminIcon size={30} strokeWidth={2} />
             </div>
             <div className="icon-label">{t(ADMIN_APP.i18n)}</div>
           </div>
+          );
+        })()}
+        {desktopFiles.map((file, idx) => {
+          const pos = iconPositions[`file-${file.id}`] || { x: GRID, y: idx * GRID };
+          const FileIcon = file.kind === 'folder' ? LayoutGrid : BookOpen;
+          return (
+            <div
+              key={file.id}
+              className={`desktop-icon${dragState?.key === `file-${file.id}` ? ' dragging' : ''}`}
+              style={{ left: pos.x, top: pos.y }}
+              onMouseDown={(e) => startDrag(e, `file-${file.id}`)}
+              onDoubleClick={() => {
+                if (dragState?.moved) return;
+                if (file.kind === 'folder') loadDesktop();
+                else openTextFile(file);
+              }}
+              onContextMenu={(e) => handleContextMenu(e, { type: 'file', file })}
+            >
+              <div className={`icon-visual ${file.kind === 'folder' ? 'icon-amber' : 'icon-blue'}`}>
+                <FileIcon size={30} strokeWidth={2} />
+              </div>
+              {editingFileId === file.id ? (
+                <input
+                  className="icon-rename-input"
+                  value={editName}
+                  autoFocus
+                  onChange={(e) => setEditName(e.target.value)}
+                  onBlur={() => commitRename(file)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.target.blur();
+                    if (e.key === 'Escape') { setEditName(file.name); setEditingFileId(null); }
+                  }}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                />
+              ) : (
+                <div className="icon-label" title={file.name}>{file.name}</div>
+              )}
+            </div>
+          );
+        })}
         )}
         {messageToast && (
           <div className="message-toast" role="status">
@@ -596,6 +803,32 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
       </div>
 
       {rendered}
+
+      {contextMenu && (
+        <div
+          className="desktop-context-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {contextMenu.target.type === 'desktop' ? (
+            <>
+              <button type="button" onClick={() => createDesktopItem('file')}>新建文本文件</button>
+              <button type="button" onClick={() => createDesktopItem('folder')}>新建文件夹</button>
+            </>
+          ) : contextMenu.target.type === 'file' ? (
+            <>
+              <button type="button" onClick={() => { openTextFile(contextMenu.target.file); setContextMenu(null); }}>
+                {contextMenu.target.file.kind === 'folder' ? '打开' : '编辑'}
+              </button>
+              <button type="button" onClick={() => startRename(contextMenu.target.file)}>重命名</button>
+              <button type="button" className="danger" onClick={() => deleteDesktopItem(contextMenu.target.file)}>删除</button>
+            </>
+          ) : (
+            <div className="context-menu-disabled">{contextMenu.target.name}</div>
+          )}
+        </div>
+      )}
 
       <div className="taskbar">
         <button ref={startButtonRef} type="button" className="start" aria-label={t('desktop.start')} aria-expanded={isStartOpen} onClick={() => setIsStartOpen(open => !open)}>

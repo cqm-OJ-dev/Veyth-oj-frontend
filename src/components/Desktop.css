@@ -33,25 +33,77 @@
     position: absolute;
     top: 35px;
     left: 35px;
-    /* 预留任务栏空间，图标按列自适应排布，矮视口下自动换列，避免被任务栏裁切 */
+    right: 0;
     bottom: 92px;
-    display: grid;
-    grid-auto-flow: column;
-    grid-template-rows: repeat(auto-fill, 106px);
-    grid-auto-columns: 90px;
-    gap: 6px 16px;
-    align-content: start;
+    /* 图标按绝对坐标自由摆放（Windows 风格拖拽 + 位置持久化） */
     overflow: hidden;
 }
- 
+
 .desktop-icon {
+    position: absolute;
     width: 90px;
     box-sizing: border-box;
     padding: 10px 8px;
     border-radius: 14px;
     text-align: center;
     cursor: pointer;
-    transition: .2s;
+    transition: background .2s, box-shadow .2s;
+    user-select: none;
+}
+
+.desktop-icon.dragging {
+    background: rgba(255, 255, 255, .2);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
+    z-index: 50;
+    transition: none;
+}
+
+.icon-rename-input {
+    width: 100%;
+    margin-top: 8px;
+    padding: 3px 5px;
+    font-size: 13px;
+    text-align: center;
+    border: 1px solid #4a9eff;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, .9);
+    color: #222;
+    outline: none;
+}
+
+.desktop-context-menu {
+    position: fixed;
+    z-index: 10000;
+    min-width: 164px;
+    padding: 5px;
+    background: rgba(32, 32, 32, .97);
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+    backdrop-filter: blur(14px);
+}
+
+.desktop-context-menu button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #eee;
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.desktop-context-menu button:hover { background: rgba(255, 255, 255, .14); }
+.desktop-context-menu button.danger { color: #ff8a8a; }
+.desktop-context-menu button.danger:hover { background: rgba(255, 80, 80, .18); }
+
+.context-menu-disabled {
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #999;
 }
  
 .desktop-icon:hover {

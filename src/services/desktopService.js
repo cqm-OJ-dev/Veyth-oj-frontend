@@ -1,0 +1,71 @@
+import { API_BASE, getCookie } from './authService';
+
+/**
+ * 桌面服务：图标位置持久化 + 虚拟文件/文件夹。
+ * 复用 judgeService 的认证方式：user cookie 里的 accessToken → Token 认证。
+ */
+function authHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  try {
+    const userCookie = getCookie('user');
+    if (userCookie) {
+      const user = JSON.parse(userCookie);
+      const token = user?.accessToken;
+      if (token) headers['Authorization'] = `Token ${token}`;
+    }
+  } catch (_) { /* 未登录时按匿名处理，后端会返回 401 */ }
+  return headers;
+}
+
+function base() {
+  return String(API_BASE || '').replace(/\/$/, '');
+}
+
+async function request(path, options = {}) {
+  const res = await fetch(base() + '/api/system' + path, {
+    ...options,
+    headers: { ...authHeaders(), ...(options.headers || {}) },
+  });
+  let data;
+  try { data = await res.json(); }
+  catch { data = { ok: false, error: `HTTP ${res.status}` }; }
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+export const desktopService = {
+  /** 获取当前用户所有图标位置 {key:{x,y}} */
+  getIcons() {
+    return request('/desktop/icons').then(d => d.icons || {});
+  },
+  /** 批量保存图标位置 [{key,x,y}] */
+  saveIcons(icons) {
+    return request('/desktop/icons', {
+      method: 'POST', body: JSON.stringify({ icons }),
+    });
+  },
+  /** 列出桌面文件（parent 为空则根目录） */
+  listFiles(parent = null) {
+    const q = parent ? `?parent=${encodeURIComponent(parent)}` : '';
+    return request('/desktop/files' + q).then(d => d.files || []);
+  },
+  /** 新建文件/文件夹 */
+  createFile(name, kind = 'file', parent = null, extra = {}) {
+    return request('/desktop/files', {
+      method: 'POST',
+      body: JSON.stringify({ name, kind, parent, ...extra }),
+    }).then(d => d.file);
+  },
+  /** 更新文件（改名/内容/位置） */
+  updateFile(id, patch) {
+    return request(`/desktop/files/${id}`, {
+      method: 'PATCH', body: JSON.stringify(patch),
+    }).then(d => d.file);
+  },
+  /** 删除文件（文件夹级联删除子项） */
+  deleteFile(id) {
+    return request(`/desktop/files/${id}`, { method: 'DELETE' });
+  },
+};
