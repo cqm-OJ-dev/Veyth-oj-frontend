@@ -25,7 +25,7 @@ import {
   listConversations,
   listGroups
 } from '../services/messageService';
-import wallpaper from "../assets/wallpaper.jpg";
+import wallpaperImg from "../assets/wallpaper.jpg";
 import { desktopService } from '../services/desktopService';
 import TextEditorWindow from './TextEditorWindow';
 
@@ -40,6 +40,16 @@ const APP_LIST = [
 
 const ADMIN_APP = { key: 'admin', i18n: 'apps.admin', icon: ShieldCheck, color: 'icon-teal' };
 const AdminIcon = ADMIN_APP.icon;
+
+// 内置壁纸：default 用项目自带图片，其余用 CSS 渐变（离线可用、零额外体积）
+const WALLPAPERS = [
+  { id: 'default', name: '默认', css: null },
+  { id: 'dusk', name: '暮色', css: 'linear-gradient(135deg, #2b1055 0%, #7597de 100%)' },
+  { id: 'ocean', name: '深海', css: 'linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%)' },
+  { id: 'forest', name: '森林', css: 'linear-gradient(135deg, #134e5e 0%, #71b280 100%)' },
+  { id: 'sunset', name: '晚霞', css: 'linear-gradient(135deg, #ff7e5f 0%, #feb47b 100%)' },
+  { id: 'aurora', name: '极光', css: 'linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%)' },
+];
 
 const DEFAULT_POS = Object.freeze({ x: 120, y: 80 });
 const DEFAULT_SIZE = Object.freeze({ w: 900, h: 560 });
@@ -111,8 +121,13 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const [contextMenu, setContextMenu] = useState(null);        // {x,y,target:{type,key/id}}
   const [dragState, setDragState] = useState(null);            // {key,startX,startY,grabX,grabY,moved}
   const [dragPos, setDragPos] = useState(null);                // 拖拽中的实时位置 {x,y}
+  const justDraggedRef = useRef(false);                        // 最近一次是否真的拖动过（供双击判断）
+  const dragPendingRef = useRef(null);                         // mousedown 暂存的拖拽起点（不触发渲染）
+  const dragPosRef = useRef(null);                             // 拖拽实时位置的 ref（供 mouseup 读取）
   const [editingFileId, setEditingFileId] = useState(null);    // 正在重命名的文件
   const [editName, setEditName] = useState('');
+  const [wallpaper, setWallpaper] = useState('default');       // 当前壁纸 id
+  const [wallpaperPanel, setWallpaperPanel] = useState(false); // 壁纸选择面板
   const positionsRef = useRef(iconPositions);
   const GRID = 96;   // 网格吸附步长（与 CSS 图标列宽一致）
 
@@ -389,13 +404,15 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const loadDesktop = useCallback(async () => {
     if (!currentUser) return;
     try {
-      const [positions, files] = await Promise.all([
+      const [positions, files, pref] = await Promise.all([
         desktopService.getIcons(),
         desktopService.listFiles(),
+        desktopService.getPreference(),
       ]);
       setIconPositions(positions || {});
       positionsRef.current = positions || {};
       setDesktopFiles(Array.isArray(files) ? files : []);
+      if (pref?.wallpaper) setWallpaper(pref.wallpaper);
     } catch (_) {
       // 未登录/后端不可用时使用本地默认布局，不影响桌面使用
     }
@@ -406,31 +423,37 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   // 位置变化同步到 ref（拖拽结束时据此落库）
   useEffect(() => { positionsRef.current = iconPositions; }, [iconPositions]);
 
-  // 拖拽：拖拽中 fixed 实时跟随鼠标（丝滑），松手吸附到网格并落库
+  // 拖拽：mousedown 只记起点不渲染；真正移动超过阈值才激活拖拽（fixed 跟随），松手吸附落库
   useEffect(() => {
-    if (!dragState) return undefined;
     const onMove = (e) => {
-      const dx = e.clientX - dragState.startX;
-      const dy = e.clientY - dragState.startY;
-      if (!dragState.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
-      if (!dragState.moved) setDragState(prev => prev ? { ...prev, moved: true } : null);
-      // 拖拽中用鼠标当前位置（相对桌面容器），不吸附
+      const pending = dragPendingRef.current;
+      if (!pending) return;
+      const dx = e.clientX - pending.startX;
+      const dy = e.clientY - pending.startY;
+      if (!pending.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+      if (!pending.moved) {
+        pending.moved = true;
+        setDragState({ ...pending });
+      }
       const desktop = document.querySelector('.desktop-icons');
       const rect = desktop ? desktop.getBoundingClientRect() : { left: 35, top: 35 };
-      const x = Math.max(0, e.clientX - rect.left - dragState.grabX);
-      const y = Math.max(0, e.clientY - rect.top - dragState.grabY);
+      const x = Math.max(0, e.clientX - rect.left - pending.grabX);
+      const y = Math.max(0, e.clientY - rect.top - pending.grabY);
       setDragPos({ x, y });
     };
     const onUp = () => {
-      const moved = dragState.moved;
-      const key = dragState.key;
+      const pending = dragPendingRef.current;
+      dragPendingRef.current = null;
+      if (!pending || !pending.moved) return; // 没拖动过：交给 dblclick 正常处理
+      justDraggedRef.current = true;
+      setTimeout(() => { justDraggedRef.current = false; }, 300);
       setDragState(null);
+      const finalPos = dragPosRef.current;
       setDragPos(null);
-      if (moved && dragPos) {
-        // 松手吸附到网格，转成绝对定位并保存
-        const x = Math.round(dragPos.x / GRID) * GRID;
-        const y = Math.round(dragPos.y / GRID) * GRID;
-        const next = { ...positionsRef.current, [key]: { x, y } };
+      if (finalPos) {
+        const x = Math.round(finalPos.x / GRID) * GRID;
+        const y = Math.round(finalPos.y / GRID) * GRID;
+        const next = { ...positionsRef.current, [pending.key]: { x, y } };
         setIconPositions(next);
         positionsRef.current = next;
         if (currentUser) {
@@ -445,7 +468,10 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [dragState, dragPos, currentUser]);
+  }, [currentUser]);
+
+  // dragPos 同步到 ref，供 mouseup 读取最终位置
+  useEffect(() => { dragPosRef.current = dragPos; }, [dragPos]);
 
   // 点击空白处关闭右键菜单
   useEffect(() => {
@@ -461,18 +487,19 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
 
   const startDrag = (e, key, positioned) => {
     if (e.button !== 0) return;
-    // 抓取点相对图标左上角的偏移，保证拖拽不跳位
+    // 只在 ref 里记录起点，不触发 setState —— 保证单击/双击不引起重渲染
     const iconEl = e.currentTarget;
     const iconRect = iconEl.getBoundingClientRect();
     const desktop = document.querySelector('.desktop-icons');
     const rect = desktop ? desktop.getBoundingClientRect() : { left: 35, top: 35 };
     const grabX = e.clientX - iconRect.left;
     const grabY = e.clientY - iconRect.top;
-    // 当前图标在容器内的位置（未定位的图标用它在 grid 中的实际位置）
     const originX = positioned ? iconPositions[key].x : iconRect.left - rect.left;
     const originY = positioned ? iconPositions[key].y : iconRect.top - rect.top;
-    setDragPos({ x: originX, y: originY });
-    setDragState({ key, startX: e.clientX, startY: e.clientY, grabX, grabY, moved: false });
+    dragPendingRef.current = {
+      key, startX: e.clientX, startY: e.clientY, grabX, grabY,
+      originX, originY, moved: false,
+    };
   };
 
   // 图标的 class + style：拖拽中 fixed 跟随鼠标；有保存位置则 absolute；否则随 grid 排列
@@ -500,6 +527,14 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     const x = Math.min(e.clientX, window.innerWidth - 200);
     const y = Math.min(e.clientY, window.innerHeight - 180);
     setContextMenu({ x, y, target });
+  };
+
+  const chooseWallpaper = async (id) => {
+    setWallpaper(id);
+    setWallpaperPanel(false);
+    if (currentUser) {
+      try { await desktopService.savePreference(id); } catch (_) { /* 保存失败仅影响持久化 */ }
+    }
   };
 
   const createDesktopItem = async (kind) => {
@@ -741,13 +776,11 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
       <div
         className="desktop-background"
         style={{
-          backgroundImage:
-            `linear-gradient(
-                135deg,
-                rgba(0,60,130,.45),
-                rgba(0,0,0,.55)
-            ),
-            url(${wallpaper})`
+          backgroundImage: (() => {
+            const wp = WALLPAPERS.find(w => w.id === wallpaper) || WALLPAPERS[0];
+            if (wp.css) return wp.css;
+            return `linear-gradient(135deg, rgba(0,60,130,.45), rgba(0,0,0,.55)), url(${wallpaperImg})`;
+          })()
         }}
       />
 
@@ -765,7 +798,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
               style={ip.style}
               title={app.key === 'messages' ? messageCountError || undefined : undefined}
               onMouseDown={(e) => startDrag(e, app.key, Boolean(iconPositions[app.key]))}
-              onDoubleClick={() => { if (!dragState?.moved) openApp(app.key); }}
+              onDoubleClick={() => { if (!justDraggedRef.current) openApp(app.key); }}
               onContextMenu={(e) => handleContextMenu(e, { type: 'app', key: app.key, name: t(app.i18n) })}
             >
               <div className={`icon-visual ${app.color}`}>
@@ -785,7 +818,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
             className={ip.className}
             style={ip.style}
             onMouseDown={(e) => startDrag(e, 'admin', Boolean(iconPositions['admin']))}
-            onDoubleClick={() => { if (!dragState?.moved) openApp('admin'); }}
+            onDoubleClick={() => { if (!justDraggedRef.current) openApp('admin'); }}
             onContextMenu={(e) => handleContextMenu(e, { type: 'app', key: 'admin', name: t(ADMIN_APP.i18n) })}
           >
             <div className={`icon-visual ${ADMIN_APP.color}`}>
@@ -806,7 +839,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
               style={ip.style}
               onMouseDown={(e) => startDrag(e, fkey, Boolean(iconPositions[fkey]))}
               onDoubleClick={() => {
-                if (dragState?.moved) return;
+                if (justDraggedRef.current) return;
                 if (file.kind === 'folder') loadDesktop();
                 else openTextFile(file);
               }}
@@ -869,6 +902,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
             <>
               <button type="button" onClick={() => createDesktopItem('file')}>新建文本文件</button>
               <button type="button" onClick={() => createDesktopItem('folder')}>新建文件夹</button>
+              <button type="button" onClick={() => { setWallpaperPanel(true); setContextMenu(null); }}>更换壁纸</button>
             </>
           ) : contextMenu.target.type === 'file' ? (
             <>
@@ -881,6 +915,37 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
           ) : (
             <div className="context-menu-disabled">{contextMenu.target.name}</div>
           )}
+        </div>
+      )}
+
+      {wallpaperPanel && (
+        <div
+          className="wallpaper-panel"
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="wallpaper-panel-head">
+            <h3>更换壁纸</h3>
+            <button type="button" className="wallpaper-panel-close" onClick={() => setWallpaperPanel(false)} aria-label="关闭">
+              <X size={18} />
+            </button>
+          </div>
+          <div className="wallpaper-grid">
+            {WALLPAPERS.map(wp => (
+              <div key={wp.id} className={`wallpaper-item${wallpaper === wp.id ? ' active' : ''}`}>
+                <div
+                  style={{
+                    width: '100%', height: '100%', borderRadius: 8,
+                    backgroundImage: wp.css || `linear-gradient(135deg, rgba(0,60,130,.45), rgba(0,0,0,.55)), url(${wallpaperImg})`,
+                    backgroundSize: 'cover', backgroundPosition: 'center',
+                  }}
+                  onClick={() => chooseWallpaper(wp.id)}
+                  title={wp.name}
+                />
+                <div className="wallpaper-name">{wp.name}</div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
