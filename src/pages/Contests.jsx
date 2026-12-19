@@ -351,7 +351,9 @@ export default function Contests({ currentUser, initialContestId = null }) {
       start_time: new Date(String(form.get('start_time'))).toISOString(),
       end_time: new Date(String(form.get('end_time'))).toISOString(),
       is_public: form.get('is_public') === 'on',
-      require_registration: form.get('require_registration') === 'on'
+      require_registration: form.get('require_registration') === 'on',
+      access_type: 'public',
+      contest_format: String(form.get('contest_format') || 'ICPC')
     };
     setFormBusy(true);
     setFormError('');
@@ -466,6 +468,11 @@ export default function Contests({ currentUser, initialContestId = null }) {
             <label>{t('contests.starts')}<input name="start_time" type="datetime-local" defaultValue={localDateTime(editing?.start_time)} required /></label>
             <label>{t('contests.ends')}<input name="end_time" type="datetime-local" defaultValue={localDateTime(editing?.end_time)} required /></label>
           </div>
+          <label>{t('contests.contestFormat')}
+            <select name="contest_format" defaultValue={editing?.contest_format || 'ICPC'}>
+              {['ICPC', 'OI', 'IOI', 'LEDOU'].map((format) => <option key={format} value={format}>{format}</option>)}
+            </select>
+          </label>
           <label className="contest-checkbox"><input type="checkbox" name="is_public" defaultChecked={editing?.is_public ?? true} />{t('contests.public')}</label>
           <label className="contest-checkbox"><input type="checkbox" name="require_registration" defaultChecked={editing?.require_registration ?? true} />{t('contests.requireRegistration')}</label>
           <button className="contest-button primary" type="submit" disabled={formBusy}>{formBusy ? t('contests.saving') : t('contests.save')}</button>

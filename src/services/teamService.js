@@ -1,7 +1,8 @@
 import { API_BASE, getCookie } from './authService';
+import { apiFetch } from './apiTransport';
 
 function authHeaders() {
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = {};
   const cookie = getCookie('user');
   if (!cookie) return headers;
   try {
@@ -14,9 +15,15 @@ function authHeaders() {
 }
 
 async function request(path, options = {}) {
-  const response = await fetch(`${API_BASE.replace(/\/+$/, '')}${path}`, {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const headers = {
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...authHeaders(),
+    ...(options.headers || {})
+  };
+  const response = await apiFetch(`${API_BASE.replace(/\/+$/, '')}${path}`, {
     ...options,
-    headers: { ...authHeaders(), ...(options.headers || {}) }
+    headers
   });
   const text = await response.text();
   let data = null;
@@ -66,7 +73,12 @@ export const revokeTeamInvitation = (teamId, invitationId) => (
   request(`/teams/${teamId}/invitations/${invitationId}/`, json('DELETE'))
 );
 export const listTeamProblems = (teamId) => request(`/teams/${teamId}/problems/`);
-export const addTeamProblem = (teamId, data) => request(`/teams/${teamId}/problems/add/`, json('POST', data));
+export const addTeamProblem = (teamId, data) => request(
+  `/teams/${teamId}/problems/add/`,
+  typeof FormData !== 'undefined' && data instanceof FormData
+    ? { method: 'POST', body: data }
+    : json('POST', data)
+);
 export const listTeamProblemLists = (teamId) => request(`/teams/${teamId}/problem-lists/`);
 export const createTeamProblemList = (teamId, data) => request(`/teams/${teamId}/problem-lists/`, json('POST', data));
 export const getTeamProblemList = (teamId, listId) => request(`/teams/${teamId}/problem-lists/${listId}/`);
@@ -93,7 +105,7 @@ export const listTeamContests = (teamId) => request(`/teams/${teamId}/contests/`
 export const createTeamContest = (teamId, data) => request(`/teams/${teamId}/contests/`, json('POST', data));
 
 export async function downloadTeamAssignmentCsv(teamId, assignmentId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE.replace(/\/+$/, '')}/teams/${teamId}/assignments/${assignmentId}/export.csv`,
     { headers: authHeaders() }
   );

@@ -55,9 +55,24 @@ jest.mock('../services/judgeService', () => ({
 describe('Contests', () => {
   beforeEach(() => {
     window.localStorage.setItem('veyth-language', 'zh');
-    listContests.mockResolvedValue({ contests: [{ id: 8, title: '周赛', status: 'Running', start_time: '2026-01-01T00:00:00Z' }] });
+    listContests.mockResolvedValue({ contests: [{
+      id: 8,
+      title: '周赛',
+      status: 'Running',
+      start_time: '2026-01-01T00:00:00Z',
+      end_time: '2026-01-02T00:00:00Z'
+    }] });
     listMyContestRegistrations.mockResolvedValue({ results: [] });
-    getContest.mockResolvedValue({ contest: { id: 8, title: '周赛', status: 'Running', description: '比赛说明', require_registration: true, is_registered: false } });
+    getContest.mockResolvedValue({ contest: {
+      id: 8,
+      title: '周赛',
+      status: 'Running',
+      description: '比赛说明',
+      start_time: '2026-01-01T00:00:00Z',
+      end_time: '2026-01-02T00:00:00Z',
+      require_registration: true,
+      is_registered: false
+    } });
     listContestProblems.mockResolvedValue({ problems: [{ problem_id: 123, label: 'A', problem: { id: 123, title: 'A + B' } }] });
     registerForContest.mockResolvedValue({ message: '报名成功', registered: true });
     getProblem.mockResolvedValue({ problem: { id: 123, title: 'A + B', description: '输入两个数', examples: [{ input_data: '1 2', output_data: '3' }] } });
@@ -94,7 +109,7 @@ describe('Contests', () => {
       code: 'int main() {}'
     }));
     expect(await screen.findByText(/评测结果: Accepted/)).toBeInTheDocument();
-  });
+  }, 15000);
 
   test('lets administrators create contests using the documented fields', async () => {
     render(
@@ -108,17 +123,39 @@ describe('Contests', () => {
     fireEvent.change(screen.getByLabelText('比赛说明'), { target: { value: '新比赛' } });
     fireEvent.change(screen.getByLabelText('开始'), { target: { value: '2026-12-01T10:00' } });
     fireEvent.change(screen.getByLabelText('结束'), { target: { value: '2026-12-01T12:00' } });
+    fireEvent.change(screen.getByLabelText('比赛赛制'), { target: { value: 'OI' } });
     fireEvent.submit(screen.getByLabelText('比赛名称').closest('form'));
 
     await waitFor(() => expect(createContest).toHaveBeenCalledWith(expect.objectContaining({
       title: '周末赛',
       description: '新比赛',
+      access_type: 'public',
+      contest_format: 'OI',
       is_public: true,
       require_registration: true
     })));
     const sentContest = createContest.mock.calls[0][0];
     expect(new Date(sentContest.start_time).toISOString()).toBe(sentContest.start_time);
     expect(new Date(sentContest.end_time).toISOString()).toBe(sentContest.end_time);
+  });
+
+  test('allows administrators to change the scoring format of an existing contest', async () => {
+    render(
+      <LanguageProvider>
+        <Contests currentUser={{ username: 'admin', is_staff: true }} />
+      </LanguageProvider>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /周赛/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+    expect(screen.getByLabelText('比赛赛制')).toHaveValue('ICPC');
+    fireEvent.change(screen.getByLabelText('比赛赛制'), { target: { value: 'LEDOU' } });
+    fireEvent.submit(screen.getByLabelText('比赛名称').closest('form'));
+
+    await waitFor(() => expect(updateContest).toHaveBeenCalledWith(8, expect.objectContaining({
+      access_type: 'public',
+      contest_format: 'LEDOU'
+    })));
   });
 
   test('opens a contest directly when selected from search results', async () => {

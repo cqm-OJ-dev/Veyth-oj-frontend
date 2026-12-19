@@ -546,6 +546,7 @@ html[data-theme='dark'] .tone-slate .teams-capability-icon { background: #1e293b
 .team-field { display: flex; min-width: 0; flex: 1 1 150px; flex-direction: column; gap: 6px; color: var(--vp-muted); font-size: .69rem; font-weight: 700; }
 .team-field > span { white-space: nowrap; }
 .team-field textarea { min-height: 80px; resize: vertical; }
+.team-field-hint { color: var(--vp-muted); font-size: .65rem; line-height: 1.45; }
 .team-field.span-all, .team-form-grid .span-all { grid-column: 1 / -1; }
 .team-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
 .team-form-grid .team-field { flex: initial; }

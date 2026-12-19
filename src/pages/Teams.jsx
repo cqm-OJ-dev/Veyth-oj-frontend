@@ -357,25 +357,27 @@ export default function Teams({ currentUser, onOpenContest }) {
     if (form.problemSource === 'existing') {
       payload = { problem_id: Number(form.sourceProblemId) };
     } else {
-      let testCases;
-      try {
-        testCases = JSON.parse(form.testCases || '[]');
-        if (!Array.isArray(testCases)) throw new Error(t('teams.testCasesMustBeArray'));
-      } catch (parseError) {
-        setError(parseError.message || t('teams.invalidTestCases'));
+      if (!form.testCaseFile) {
+        setError(t('teams.testCaseFileRequired'));
         return;
       }
-      payload = {
-        title: form.problemTitle?.trim(),
-        description: form.problemDescription?.trim() || '',
-        difficulty: form.difficulty || 'Easy',
-        time_limit_ms: Number(form.timeLimit) || 1000,
-        memory_limit_mb: Number(form.memoryLimit) || 256,
-        test_cases: testCases
-      };
+      payload = new FormData();
+      payload.append('title', form.problemTitle?.trim() || '');
+      payload.append('description', form.problemDescription?.trim() || '');
+      payload.append('test_case_file', form.testCaseFile);
+      if (form.difficulty) payload.append('difficulty', form.difficulty);
+      payload.append('time_limit_ms', String(Number(form.timeLimit) || 1000));
+      payload.append('memory_limit_mb', String(Number(form.memoryLimit) || 256));
     }
     const result = await run(() => addTeamProblem(teamId, payload), 'teams.problemAdded');
-    if (result) setForm((current) => ({ ...current, sourceProblemId: '', problemTitle: '', problemDescription: '', testCases: '' }));
+    if (result) setForm((current) => ({
+      ...current,
+      sourceProblemId: '',
+      problemTitle: '',
+      problemDescription: '',
+      testCaseFile: null,
+      testCaseInputKey: (current.testCaseInputKey || 0) + 1
+    }));
   };
 
   const submitList = async (event) => {
@@ -590,7 +592,16 @@ export default function Teams({ currentUser, onOpenContest }) {
             <Field label={t('teams.timeLimit')}><input type="number" min="1" value={form.timeLimit || '1000'} onChange={(event) => setForm({ ...form, timeLimit: event.target.value })} /></Field>
             <Field label={t('teams.memoryLimit')}><input type="number" min="17" max="2047" value={form.memoryLimit || '256'} onChange={(event) => setForm({ ...form, memoryLimit: event.target.value })} /></Field>
             <Field label={t('teams.problemDescription')} className="span-all"><textarea value={form.problemDescription || ''} onChange={(event) => setForm({ ...form, problemDescription: event.target.value })} /></Field>
-            <Field label={t('teams.testCasesJson')} className="span-all"><textarea required className="team-code-input" placeholder={'[{"input_data":"2 3","expected_output":"5","score":10}]'} value={form.testCases || ''} onChange={(event) => setForm({ ...form, testCases: event.target.value })} /></Field>
+            <Field label={t('teams.testCaseZip')} className="span-all">
+              <input
+                key={form.testCaseInputKey || 0}
+                type="file"
+                accept=".zip,application/zip"
+                required
+                onChange={(event) => setForm({ ...form, testCaseFile: event.target.files?.[0] || null })}
+              />
+              <small className="team-field-hint">{t('teams.testCaseZipHint')}</small>
+            </Field>
           </>}
           <button type="submit" className="teams-primary-action" disabled={busy}><Plus size={15} />{t('teams.addProblem')}</button>
         </form>}

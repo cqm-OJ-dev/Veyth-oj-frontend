@@ -1,4 +1,5 @@
 import { API_BASE, getCookie } from './authService';
+import { apiFetch } from './apiTransport';
 
 const API_ROOT = API_BASE.replace(/\/+$/, '');
 
@@ -26,7 +27,7 @@ async function request(path, options = {}) {
     if (error.message === 'Invalid notification pagination URL') throw error;
     throw new Error('Invalid notification API URL');
   }
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     ...options,
     headers: {
       ...notificationHeaders(),

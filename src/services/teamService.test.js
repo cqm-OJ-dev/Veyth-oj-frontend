@@ -100,4 +100,24 @@ describe('team API client', () => {
       { headers: expect.objectContaining({ Authorization: 'Bearer jwt-token' }) }
     );
   });
+
+  test('uploads team-owned problem test cases as multipart form data without overriding its boundary', async () => {
+    const formData = new FormData();
+    const zip = new Blob(['zip-content'], { type: 'application/zip' });
+    formData.append('title', 'Uploaded problem');
+    formData.append('description', 'Description');
+    formData.append('test_case_file', zip, 'cases.zip');
+    formData.append('difficulty', 'Easy');
+    formData.append('time_limit_ms', '1000');
+    formData.append('memory_limit_mb', '256');
+
+    await addTeamProblem(4, formData);
+
+    const [url, options] = global.fetch.mock.calls[0];
+    expect(url).toBe('https://api.example.com/teams/4/problems/add/');
+    expect(options.method).toBe('POST');
+    expect(options.body).toBe(formData);
+    expect(options.headers.Authorization).toBe('Bearer jwt-token');
+    expect(options.headers['Content-Type']).toBeUndefined();
+  });
 });

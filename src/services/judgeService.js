@@ -1,4 +1,5 @@
 import { API_BASE, getCookie } from './authService';
+import { apiFetch } from './apiTransport';
 
 /**
  * 从 user cookie 中提取真实 Django auth token（accessToken）。
@@ -22,7 +23,7 @@ function authHeaders() {
 
 async function request(path, options = {}) {
   const apiRoot = API_BASE.replace(/\/+$/, '');
-  const res = await fetch(`${apiRoot}${path.startsWith('/') ? path : `/${path}`}`, {
+  const res = await apiFetch(`${apiRoot}${path.startsWith('/') ? path : `/${path}`}`, {
     ...options,
     headers: {
       ...authHeaders(),
@@ -167,7 +168,7 @@ export function registerForContestByInvite(code) {
 
 export async function downloadContestStandingCsv(contestId) {
   const apiRoot = API_BASE.replace(/\/+$/, '');
-  const response = await fetch(`${apiRoot}/contest/${contestId}/standing/export.csv`, {
+  const response = await apiFetch(`${apiRoot}/contest/${contestId}/standing/export.csv`, {
     headers: authHeaders()
   });
   if (!response.ok) {

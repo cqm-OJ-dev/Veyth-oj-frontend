@@ -1,4 +1,5 @@
 import { API_BASE, getCookie } from './authService';
+import { apiFetch } from './apiTransport';
 
 const API_ROOT = API_BASE.replace(/\/+$/, '');
 const API_ORIGIN = new URL(API_ROOT).origin;
@@ -28,7 +29,7 @@ async function request(path, options = {}) {
     throw new Error('Invalid message API URL');
   }
 
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     ...options,
     headers: {
       ...authHeaders(),

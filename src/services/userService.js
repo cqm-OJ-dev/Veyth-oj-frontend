@@ -1,4 +1,5 @@
 import { API_BASE, getCookie } from './authService';
+import { apiFetch } from './apiTransport';
 
 function authHeaders() {
   const headers = { 'Content-Type': 'application/json' };
@@ -16,7 +17,7 @@ function authHeaders() {
 
 async function request(path, options = {}) {
   const apiRoot = API_BASE.replace(/\/+$/, '');
-  const response = await fetch(`${apiRoot}${path}`, {
+  const response = await apiFetch(`${apiRoot}${path}`, {
     ...options,
     headers: {
       ...authHeaders(),
