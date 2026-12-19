@@ -25,7 +25,7 @@ import {
   listConversations,
   listGroups
 } from '../services/messageService';
-import wallpaper from "../assets/wallpaper.jpg";
+import wallpaperImg from "../assets/wallpaper.jpg";
 import { desktopService } from '../services/desktopService';
 import TextEditorWindow from './TextEditorWindow';
 
@@ -40,6 +40,16 @@ const APP_LIST = [
 
 const ADMIN_APP = { key: 'admin', i18n: 'apps.admin', icon: ShieldCheck, color: 'icon-teal' };
 const AdminIcon = ADMIN_APP.icon;
+
+// 内置壁纸：default 用项目自带图片，其余用 CSS 渐变（离线可用、零额外体积）
+const WALLPAPERS = [
+  { id: 'default', name: '默认', css: null },
+  { id: 'dusk', name: '暮色', css: 'linear-gradient(135deg, #2b1055 0%, #7597de 100%)' },
+  { id: 'ocean', name: '深海', css: 'linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%)' },
+  { id: 'forest', name: '森林', css: 'linear-gradient(135deg, #134e5e 0%, #71b280 100%)' },
+  { id: 'sunset', name: '晚霞', css: 'linear-gradient(135deg, #ff7e5f 0%, #feb47b 100%)' },
+  { id: 'aurora', name: '极光', css: 'linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%)' },
+];
 
 const DEFAULT_POS = Object.freeze({ x: 120, y: 80 });
 const DEFAULT_SIZE = Object.freeze({ w: 900, h: 560 });
@@ -111,6 +121,8 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const [dragPos, setDragPos] = useState(null);                // 拖拽中的实时位置 {x,y}
   const [editingFileId, setEditingFileId] = useState(null);    // 正在重命名的文件
   const [editName, setEditName] = useState('');
+  const [wallpaper, setWallpaper] = useState('default');       // 当前壁纸 id
+  const [wallpaperPanel, setWallpaperPanel] = useState(false); // 壁纸选择面板
   const positionsRef = useRef(iconPositions);
   const GRID = 96;   // 网格吸附步长（与 CSS 图标列宽一致）
 
@@ -375,13 +387,15 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const loadDesktop = useCallback(async () => {
     if (!currentUser) return;
     try {
-      const [positions, files] = await Promise.all([
+      const [positions, files, pref] = await Promise.all([
         desktopService.getIcons(),
         desktopService.listFiles(),
+        desktopService.getPreference(),
       ]);
       setIconPositions(positions || {});
       positionsRef.current = positions || {};
       setDesktopFiles(Array.isArray(files) ? files : []);
+      if (pref?.wallpaper) setWallpaper(pref.wallpaper);
     } catch (_) {
       // 未登录/后端不可用时使用本地默认布局，不影响桌面使用
     }
@@ -486,6 +500,14 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     const x = Math.min(e.clientX, window.innerWidth - 200);
     const y = Math.min(e.clientY, window.innerHeight - 180);
     setContextMenu({ x, y, target });
+  };
+
+  const chooseWallpaper = async (id) => {
+    setWallpaper(id);
+    setWallpaperPanel(false);
+    if (currentUser) {
+      try { await desktopService.savePreference(id); } catch (_) { /* 保存失败仅影响持久化 */ }
+    }
   };
 
   const createDesktopItem = async (kind) => {
@@ -724,13 +746,11 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
       <div
         className="desktop-background"
         style={{
-          backgroundImage:
-            `linear-gradient(
-                135deg,
-                rgba(0,60,130,.45),
-                rgba(0,0,0,.55)
-            ),
-            url(${wallpaper})`
+          backgroundImage: (() => {
+            const wp = WALLPAPERS.find(w => w.id === wallpaper) || WALLPAPERS[0];
+            if (wp.css) return wp.css;
+            return `linear-gradient(135deg, rgba(0,60,130,.45), rgba(0,0,0,.55)), url(${wallpaperImg})`;
+          })()
         }}
       />
 
@@ -852,6 +872,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
             <>
               <button type="button" onClick={() => createDesktopItem('file')}>新建文本文件</button>
               <button type="button" onClick={() => createDesktopItem('folder')}>新建文件夹</button>
+              <button type="button" onClick={() => { setWallpaperPanel(true); setContextMenu(null); }}>更换壁纸</button>
             </>
           ) : contextMenu.target.type === 'file' ? (
             <>
@@ -864,6 +885,37 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
           ) : (
             <div className="context-menu-disabled">{contextMenu.target.name}</div>
           )}
+        </div>
+      )}
+
+      {wallpaperPanel && (
+        <div
+          className="wallpaper-panel"
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="wallpaper-panel-head">
+            <h3>更换壁纸</h3>
+            <button type="button" className="wallpaper-panel-close" onClick={() => setWallpaperPanel(false)} aria-label="关闭">
+              <X size={18} />
+            </button>
+          </div>
+          <div className="wallpaper-grid">
+            {WALLPAPERS.map(wp => (
+              <div key={wp.id} className={`wallpaper-item${wallpaper === wp.id ? ' active' : ''}`}>
+                <div
+                  style={{
+                    width: '100%', height: '100%', borderRadius: 8,
+                    backgroundImage: wp.css || `linear-gradient(135deg, rgba(0,60,130,.45), rgba(0,0,0,.55)), url(${wallpaperImg})`,
+                    backgroundSize: 'cover', backgroundPosition: 'center',
+                  }}
+                  onClick={() => chooseWallpaper(wp.id)}
+                  title={wp.name}
+                />
+                <div className="wallpaper-name">{wp.name}</div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

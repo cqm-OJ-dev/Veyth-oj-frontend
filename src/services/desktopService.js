@@ -68,4 +68,14 @@ export const desktopService = {
   deleteFile(id) {
     return request(`/desktop/files/${id}`, { method: 'DELETE' });
   },
+  /** 读取桌面偏好（壁纸） */
+  getPreference() {
+    return request('/desktop/preference').catch(() => ({ wallpaper: 'default' }));
+  },
+  /** 保存桌面偏好（壁纸） */
+  savePreference(wallpaper) {
+    return request('/desktop/preference', {
+      method: 'PUT', body: JSON.stringify({ wallpaper }),
+    });
+  },
 };

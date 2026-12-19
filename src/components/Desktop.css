@@ -1790,3 +1790,86 @@ html[data-theme='dark'] .message-toast-close:hover {
         transform: translate(-50%, 0);
     }
 }
+
+/* =========================
+   壁纸选择面板
+========================= */
+.wallpaper-panel {
+    position: fixed;
+    z-index: 10001;
+    width: 480px;
+    max-width: calc(100vw - 32px);
+    padding: 18px;
+    background: rgba(28, 28, 30, .97);
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .55);
+    backdrop-filter: blur(18px);
+    color: #eee;
+}
+
+.wallpaper-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.wallpaper-panel-head h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.wallpaper-panel-close {
+    background: transparent;
+    border: none;
+    color: #aaa;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 6px;
+}
+
+.wallpaper-panel-close:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+
+.wallpaper-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+
+.wallpaper-item {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    border-radius: 10px;
+    border: 2px solid transparent;
+    cursor: pointer;
+    overflow: hidden;
+    background-size: cover;
+    background-position: center;
+    transition: border-color .15s, transform .15s;
+}
+
+.wallpaper-item:hover { transform: translateY(-2px); }
+.wallpaper-item.active { border-color: #4a9eff; }
+.wallpaper-item.active::after {
+    content: '✓';
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    background: #4a9eff;
+    color: #fff;
+    border-radius: 50%;
+    font-size: 12px;
+}
+
+.wallpaper-name {
+    margin-top: 5px;
+    font-size: 11px;
+    text-align: center;
+    color: #bbb;
+}
