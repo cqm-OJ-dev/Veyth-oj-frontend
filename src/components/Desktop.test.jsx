@@ -204,7 +204,7 @@ describe('Desktop search and account placement', () => {
     getUnreadMessageCount.mockResolvedValue({ unread_count: 1 });
 
     await act(async () => {
-      jest.advanceTimersByTime(5000);
+      jest.advanceTimersByTime(30000);
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -246,7 +246,7 @@ describe('Desktop search and account placement', () => {
     getUnreadGroupMessageCount.mockResolvedValue({ unread_count: 1 });
 
     await act(async () => {
-      jest.advanceTimersByTime(5000);
+      jest.advanceTimersByTime(30000);
       await Promise.resolve();
       await Promise.resolve();
     });

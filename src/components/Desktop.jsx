@@ -43,6 +43,7 @@ const AdminIcon = ADMIN_APP.icon;
 
 const DEFAULT_POS = Object.freeze({ x: 120, y: 80 });
 const DEFAULT_SIZE = Object.freeze({ w: 900, h: 560 });
+const TASKBAR_HEIGHT = 70;
 
 const normalizeList = (data, key) => (
   Array.isArray(data?.[key]) ? data[key]
@@ -97,6 +98,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const [currentTime, setCurrentTime] = useState(new Date());
   const startMenuRef = useRef(null);
   const startButtonRef = useRef(null);
+  const notificationButtonRef = useRef(null);
   const startSearchRef = useRef(null);
   const messageUnreadSnapshotRef = useRef(new Map());
   const hasMessageUnreadSnapshotRef = useRef(false);
@@ -121,8 +123,9 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
 
   const createWindow = useCallback(({ key, title, Component, props = {}, size = DEFAULT_SIZE }) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
+    const z = Math.max(zBase, ...windows.map((win) => win.z || 0)) + 1;
     setWindows(w => [...w, {
-      id, key, title, Component, z: zBase, minimized: false, maximized: false,
+      id, key, title, Component, z, minimized: false, maximized: false, snapLayout: null,
       pos: { x: DEFAULT_POS.x + ((w.length * 24) % 180), y: DEFAULT_POS.y + ((w.length * 18) % 120) },
       size,
       props
@@ -131,7 +134,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     return id;
     // DEFAULT_POS / DEFAULT_SIZE 为模块顶层 Object.freeze 常量，无需也不可放入依赖
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zBase]);
+  }, [windows, zBase]);
 
   const openProblem = (problemId) => {
     const resolver = APP_RESOLVERS['problem-detail'];
@@ -267,24 +270,35 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     { key: 'contest', label: t('desktop.contestsResults') }
   ];
 
-  const focusWindow = useCallback((id) => setWindows(w => w.map(win => win.id === id ? { ...win, z: zBase + 1, minimized: false } : win)), [zBase]);
+  const focusWindow = useCallback((id) => {
+    const z = Math.max(zBase, ...windows.map((win) => win.z || 0)) + 1;
+    setWindows((current) => current.map((win) => win.id === id ? { ...win, z, minimized: false } : win));
+    setZBase(z + 1);
+  }, [windows, zBase]);
   const closeWindow = (id) => setWindows(w => w.filter(win => win.id !== id));
   const toggleMinimizeWindow = (id) => setWindows(w => w.map(win => win.id === id ? { ...win, minimized: !win.minimized } : win));
-  const toggleMaximizeWindow = (id) => setWindows(w => w.map(win => win.id === id ? { ...win, maximized: !win.maximized, minimized: false } : win));
+  const toggleMaximizeWindow = (id) => setWindows(w => w.map(win => {
+    if (win.id !== id) return win;
+    const maximized = !win.maximized;
+    return { ...win, maximized, snapLayout: maximized ? 'full' : null, minimized: false };
+  }));
+  const snapWindow = useCallback((id, snapLayout) => setWindows((current) => current.map((win) => (
+    win.id === id
+      ? { ...win, snapLayout, maximized: snapLayout === 'full', minimized: false }
+      : win
+  ))), []);
 
   const taskbarClick = (id) => {
     const win = windows.find(x => x.id === id);
     if (!win) return;
     if (win.minimized) {
-      setWindows(w => w.map(x => x.id === id ? { ...x, minimized: false, z: zBase + 1 } : x));
-      setZBase(z => z + 1);
+      focusWindow(id);
     } else {
       const topZ = Math.max(...windows.map(x => x.z || 0), 0);
       if (win.z === topZ) {
         setWindows(w => w.map(x => x.id === id ? { ...x, minimized: true } : x));
       } else {
         focusWindow(id);
-        setZBase(z => z + 1);
       }
     }
   };
@@ -669,7 +683,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     };
 
     pollMessages();
-    const timer = window.setInterval(pollMessages, 5000);
+    const timer = window.setInterval(pollMessages, 30000);
     return () => {
       active = false;
       window.clearInterval(timer);
@@ -702,12 +716,15 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         zIndex={win.z}
         minimized={win.minimized}
         maximized={win.maximized}
+        snapLayout={win.snapLayout}
+        taskbarHeight={TASKBAR_HEIGHT}
         initialPos={win.pos}
         initialSize={win.size}
-        onFocus={(id) => { focusWindow(id); setZBase(z => z + 1); }}
+        onFocus={focusWindow}
         onClose={closeWindow}
         onMinimize={toggleMinimizeWindow}
         onMaximize={toggleMaximizeWindow}
+        onSnap={snapWindow}
       >
         <C
           language={language}
@@ -717,7 +734,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         />
       </Window>
     );
-  }), [windows, language, onLoginSuccess, currentUser, focusWindow]);
+  }), [windows, language, onLoginSuccess, currentUser, focusWindow, snapWindow]);
 
   return (
     <div className="desktop-root">
@@ -883,6 +900,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
           {currentUser && (
             <div className="notification-center-anchor">
               <button
+                ref={notificationButtonRef}
                 type="button"
                 className="notification-bell-button"
                 aria-label={t('notifications.title')}
@@ -907,6 +925,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
                   currentUser={currentUser}
                   onClose={closeNotifications}
                   onUnreadCountChange={updateNotificationBadge}
+                  triggerRef={notificationButtonRef}
                 />
               )}
             </div>

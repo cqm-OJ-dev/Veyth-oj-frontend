@@ -1,5 +1,6 @@
 .win-window {
   position:absolute;
+  box-sizing: border-box;
   overflow:hidden;
   background: rgba(255,255,255,0.95);
   border-radius: 18px;
@@ -13,10 +14,12 @@
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 .win-window.maximized {
-  left: 20px !important;
-  top: 20px !important;
-  width: calc(100% - 40px) !important;
-  height: calc(100% - 80px) !important;
+  border: 0;
+  border-radius: 0;
+}
+
+.win-window.snapped {
+  border-radius: 0;
 }
 .win-window.minimized {
   height: auto !important;
@@ -50,6 +53,8 @@
   position: absolute;
   z-index: 9999;
 }
+.win-window.maximized .win-resize-handle,
+.win-window.snapped .win-resize-handle { display: none; }
 .win-resize-handle.e { right: 0; top: 0; bottom: 0; width: 8px; cursor: e-resize; }
 .win-resize-handle.s { left: 0; right: 0; bottom: 0; height: 8px; cursor: s-resize; }
 .win-resize-handle.se { right: 0; bottom: 0; width: 12px; height: 12px; cursor: se-resize; }
@@ -62,6 +67,36 @@
   display: flex;
   gap: 4px;
 }
+.win-snap-control { position: relative; }
+.win-snap-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(112px, 1fr));
+  gap: 4px;
+  width: 246px;
+  padding: 8px;
+  border: 1px solid rgba(148, 163, 184, .24);
+  border-radius: 12px;
+  background: rgba(248, 250, 252, .98);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, .24);
+  backdrop-filter: blur(18px);
+}
+.win-snap-menu button {
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #334155;
+  font: inherit;
+  font-size: .68rem;
+  text-align: left;
+  cursor: pointer;
+}
+.win-snap-menu button:hover { background: #e0e7ff; color: #3730a3; }
 .win-btn {
   width: 32px;
   height: 28px;
@@ -102,6 +137,12 @@ html[data-theme='dark'] .win-title-text,
 html[data-theme='dark'] .win-btn {
   color: #e2e8f0;
 }
+html[data-theme='dark'] .win-snap-menu {
+  border-color: #334155;
+  background: rgba(15, 23, 42, .98);
+}
+html[data-theme='dark'] .win-snap-menu button { color: #cbd5e1; }
+html[data-theme='dark'] .win-snap-menu button:hover { background: #252d53; color: #c7d2fe; }
 
 @media (prefers-color-scheme: dark) {
   html[data-theme='system'] .win-window {
@@ -118,6 +159,12 @@ html[data-theme='dark'] .win-btn {
   html[data-theme='system'] .win-btn {
     color: #e2e8f0;
   }
+  html[data-theme='system'] .win-snap-menu {
+    border-color: #334155;
+    background: rgba(15, 23, 42, .98);
+  }
+  html[data-theme='system'] .win-snap-menu button { color: #cbd5e1; }
+  html[data-theme='system'] .win-snap-menu button:hover { background: #252d53; color: #c7d2fe; }
 }
 
 /* Admin窗口 */
