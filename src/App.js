@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import Desktop from './components/Desktop';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import LoadingScreen from './LoadingScreen';
+import WindowsLoading from './components/WindowsLoading';
+import { desktopService } from './services/desktopService';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import OAuthCallback from './pages/OAuthCallback';
@@ -21,6 +23,7 @@ function AppContent() {
   const currentUsername = currentUser?.username;
   const [isLoading, setIsLoading] = useState(true);
   const [showFeedbackPrompt, setShowFeedbackPrompt] = useState(false);
+  const [settingsReady, setSettingsReady] = useState(false); // 个人设置（含壁纸）加载完成
 
   useEffect(() => {
     document.title = `${t('app.name')} · ${t('app.subtitle')}`;
@@ -30,18 +33,28 @@ function AppContent() {
     let active = true;
     if (!currentUserId && !currentUsername) {
       document.documentElement.dataset.theme = 'system';
+      setSettingsReady(true); // 未登录无需等待
       return () => { active = false; };
     }
+    setSettingsReady(false);
 
-    getCurrentSettings()
-      .then((settings) => {
+    Promise.all([
+      getCurrentSettings(),
+      desktopService.getPreference().catch(() => ({ wallpaper: 'default' })),
+    ])
+      .then(([settings, pref]) => {
         if (!active) return;
         const theme = ['system', 'light', 'dark'].includes(settings?.theme) ? settings.theme : 'system';
         document.documentElement.dataset.theme = theme;
         setLanguage(settings?.language === 'en' ? 'en' : 'zh');
+        // 壁纸偏好预热到 localStorage，Desktop 直接读，避免进入桌面后再闪一下
+        try { localStorage.setItem('veyth-wallpaper', pref?.wallpaper || 'default'); } catch (_) {}
       })
       .catch((error) => {
         if (active) console.warn('Could not load user preferences:', error.message);
+      })
+      .finally(() => {
+        if (active) setSettingsReady(true);
       });
 
     return () => { active = false; };
@@ -85,10 +98,14 @@ function AppContent() {
     <Router>
       <div style={{ width: '100vw', height: '100vh' }}>
         {currentUser ? (
-          <Routes>
-            <Route path="/" element={<Desktop language={language} currentUser={currentUser} onLoginSuccess={login} onLogout={logout} />} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
+          settingsReady ? (
+            <Routes>
+              <Route path="/" element={<Desktop language={language} currentUser={currentUser} onLoginSuccess={login} onLogout={logout} />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          ) : (
+            <WindowsLoading />
+          )
         ) : (
           <Routes>
             <Route path="/login" element={<Login language={language} onLoginSuccess={login} />} />
