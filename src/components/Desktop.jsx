@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { BookOpen, Trophy, ListChecks, Code2, MessagesSquare, ShieldCheck, Search, LayoutGrid, Power, X, Bell, UsersRound } from 'lucide-react';
+import { BookOpen, Trophy, ListChecks, Code2, MessagesSquare, ShieldCheck, Search, LayoutGrid, Power, X, Bell, UsersRound, Folder, FileText } from 'lucide-react';
 import Window from './Window';
 import './Desktop.css';
 import Problems from '../pages/Problems';
@@ -28,6 +28,7 @@ import {
 import wallpaperImg from "../assets/wallpaper.jpg";
 import { desktopService } from '../services/desktopService';
 import TextEditorWindow from './TextEditorWindow';
+import FileExplorer from './FileExplorer';
 
 const APP_LIST = [
   { key: 'problems', i18n: 'apps.problems', icon: BookOpen, color: 'icon-blue', component: Problems },
@@ -54,6 +55,71 @@ const WALLPAPERS = [
 const DEFAULT_POS = Object.freeze({ x: 120, y: 80 });
 const DEFAULT_SIZE = Object.freeze({ w: 900, h: 560 });
 const TASKBAR_HEIGHT = 70;
+const ICON_GRID_COLUMN = 106;
+const ICON_GRID_ROW = 112;
+const appFoldersStorageKey = (user) => `veyth-desktop-app-folders:${user?.id ?? user?.username ?? 'guest'}`;
+
+function readAppFolders(user) {
+  if (!user) return {};
+  try {
+    const saved = window.localStorage.getItem(appFoldersStorageKey(user));
+    const parsed = saved ? JSON.parse(saved) : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function findFreeGridCell(startIndex, rowCount, columnCount, occupied) {
+  const capacity = rowCount * columnCount;
+  let index = Math.max(0, Math.min(capacity - 1, startIndex));
+  while (occupied.has(index) && index < capacity - 1) index += 1;
+  if (occupied.has(index)) {
+    index = 0;
+    while (occupied.has(index) && index < capacity - 1) index += 1;
+  }
+  occupied.add(index);
+  return { row: index % rowCount, column: Math.floor(index / rowCount) };
+}
+
+function createDesktopGridLayout(items, savedPositions, rowCount, columnCount) {
+  const occupied = new Set();
+  const layout = {};
+  items.forEach((item) => {
+    const saved = savedPositions[item.key];
+    if (!saved || !Number.isFinite(Number(saved.x)) || !Number.isFinite(Number(saved.y))) return;
+    const row = Math.max(0, Math.min(rowCount - 1, Math.round(Number(saved.y) / ICON_GRID_ROW)));
+    const column = Math.max(0, Math.min(columnCount - 1, Math.round(Number(saved.x) / ICON_GRID_COLUMN)));
+    const startIndex = column * rowCount + row;
+    layout[item.key] = findFreeGridCell(startIndex, rowCount, columnCount, occupied);
+  });
+  items.forEach((item) => {
+    if (!layout[item.key]) layout[item.key] = findFreeGridCell(0, rowCount, columnCount, occupied);
+  });
+  return layout;
+}
+
+async function getFolderTreeItems(folderId) {
+  const items = [];
+  const visited = new Set([String(folderId)]);
+  const visit = async (id) => {
+    const children = await desktopService.listFiles(id);
+    for (const child of children) {
+      items.push(child);
+      if (child.kind === 'folder' && !visited.has(String(child.id))) {
+        visited.add(String(child.id));
+        await visit(child.id);
+      }
+    }
+  };
+  await visit(folderId);
+  return items;
+}
+
+async function getFolderTreeIds(folderId) {
+  const items = await getFolderTreeItems(folderId);
+  return new Set([String(folderId), ...items.filter((item) => item.kind === 'folder').map((item) => String(item.id))]);
+}
 
 const normalizeList = (data, key) => (
   Array.isArray(data?.[key]) ? data[key]
@@ -115,18 +181,41 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const groupUnreadCountRef = useRef(0);
   const isAuthenticated = Boolean(currentUser);
 
-  // ---- 桌面图标拖拽排序 / 右键菜单 / 虚拟文件 ----
-  const [iconOrder, setIconOrder] = useState([]);              // 图标 key 的有序列表（来自后端）
+  // ---- 桌面图标拖拽 / 右键菜单 / 虚拟文件 ----
+  const [iconPositions, setIconPositions] = useState({});      // {key:{x,y}} 来自后端
   const [desktopFiles, setDesktopFiles] = useState([]);        // 桌面上的文件/文件夹
+  const [desktopFilesError, setDesktopFilesError] = useState('');
+  const [folderRefreshVersion, setFolderRefreshVersion] = useState(0);
+  const [appFolders, setAppFolders] = useState(() => readAppFolders(currentUser));
+  const [folderDeleteConfirmation, setFolderDeleteConfirmation] = useState(null);
+  const [desktopGridRows, setDesktopGridRows] = useState(() => Math.max(1, Math.floor((window.innerHeight - 127) / ICON_GRID_ROW)));
+  const [desktopGridColumns, setDesktopGridColumns] = useState(() => Math.max(1, Math.floor((window.innerWidth - 35) / ICON_GRID_COLUMN)));
   const [contextMenu, setContextMenu] = useState(null);        // {x,y,target:{type,key/id}}
-  const [dragKey, setDragKey] = useState(null);                // 正在拖拽的图标 key
+  const [dragState, setDragState] = useState(null);            // {key,startX,startY,grabX,grabY,moved}
+  const [dragPos, setDragPos] = useState(null);                // 拖拽中的实时位置 {x,y}
+  const justDraggedRef = useRef(false);                        // 最近一次是否真的拖动过（供双击判断）
+  const dragPendingRef = useRef(null);                         // mousedown 暂存的拖拽起点（不触发渲染）
+  const dragPosRef = useRef(null);                             // 拖拽实时位置的 ref（供 mouseup 读取）
   const [editingFileId, setEditingFileId] = useState(null);    // 正在重命名的文件
   const [editName, setEditName] = useState('');
   const [wallpaper, setWallpaper] = useState(() => {
     try { return localStorage.getItem('veyth-wallpaper') || 'default'; } catch (_) { return 'default'; }
-  }); // 当前壁纸 id（先从预热缓存读，避免闪烁）
+  });
   const [wallpaperPanel, setWallpaperPanel] = useState(false); // 壁纸选择面板
-  const [customWallpaperUrl, setCustomWallpaperUrl] = useState(''); // 自定义壁纸链接输入框
+  const [customWallpaperUrl, setCustomWallpaperUrl] = useState('');
+  const positionsRef = useRef(iconPositions);
+  const appFoldersOwnerRef = useRef(appFoldersStorageKey(currentUser));
+  const appFoldersLoadedRef = useRef(false);
+  const GRID = 96;
+  const desktopGridItems = useMemo(() => [
+    ...APP_LIST.filter((app) => !appFolders[app.key]).map((app) => ({ key: app.key })),
+    ...(currentUser?.is_staff && !appFolders.admin ? [{ key: 'admin' }] : []),
+    ...desktopFiles.map((file) => ({ key: `file-${file.id}` }))
+  ], [appFolders, currentUser?.is_staff, desktopFiles]);
+  const desktopGridLayout = useMemo(
+    () => createDesktopGridLayout(desktopGridItems, iconPositions, desktopGridRows, desktopGridColumns),
+    [desktopGridItems, desktopGridColumns, desktopGridRows, iconPositions]
+  );
 
   const activeWindowId = windows.reduce((current, win) => {
     if (!current || win.z > current.z) return win;
@@ -402,148 +491,169 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     if (!currentUser) return;
     try {
       const [positions, files, pref] = await Promise.all([
-        desktopService.getIcons(),
+        desktopService.getIcons().catch(() => ({})),
         desktopService.listFiles(),
         desktopService.getPreference(),
       ]);
-      // x 字段存顺序号；按 x 升序重建图标顺序
-      const order = Object.entries(positions || {})
-        .sort((a, b) => (a[1]?.x ?? 0) - (b[1]?.x ?? 0))
-        .map(([key]) => key);
-      setIconOrder(order);
-      setDesktopFiles(Array.isArray(files) ? files : []);
+      setIconPositions(positions || {});
+      positionsRef.current = positions || {};
+      setDesktopFiles(files);
+      setDesktopFilesError('');
       if (pref?.wallpaper) setWallpaper(pref.wallpaper);
-    } catch (_) {
-      // 未登录/后端不可用时使用本地默认布局，不影响桌面使用
+    } catch (error) {
+      setDesktopFilesError(error.message || '无法读取桌面文件和文件夹。');
     }
   }, [currentUser]);
 
   useEffect(() => { loadDesktop(); }, [loadDesktop]);
 
-  // 默认图标顺序（应用 + 管理员 + 桌面文件）
-  const defaultOrder = useMemo(() => [
-    ...APP_LIST.map(a => a.key),
-    ...(currentUser?.is_staff ? ['admin'] : []),
-    ...desktopFiles.map(f => `file-${f.id}`),
-  ], [currentUser?.is_staff, desktopFiles]);
+  useEffect(() => {
+    const updateGridSize = () => {
+      setDesktopGridRows(Math.max(1, Math.floor((window.innerHeight - 127) / ICON_GRID_ROW)));
+      setDesktopGridColumns(Math.max(1, Math.floor((window.innerWidth - 35) / ICON_GRID_COLUMN)));
+    };
+    window.addEventListener('resize', updateGridSize);
+    return () => window.removeEventListener('resize', updateGridSize);
+  }, []);
 
-  // 实际渲染顺序：后端保存的顺序优先，新出现的图标追加在后面
-  const orderedKeys = useMemo(() => {
-    const saved = iconOrder.filter(k => defaultOrder.includes(k));
-    const rest = defaultOrder.filter(k => !saved.includes(k));
-    return [...saved, ...rest];
-  }, [iconOrder, defaultOrder]);
+  // 位置变化同步到 ref（拖拽结束时据此落库）
+  useEffect(() => { positionsRef.current = iconPositions; }, [iconPositions]);
 
-  const orderRef = useRef(orderedKeys);
-  useEffect(() => { orderRef.current = orderedKeys; }, [orderedKeys]);
-
-  // 拖拽排序：把 from 插到 to 的位置，保存到后端
-  const reorderIcon = useCallback((from, to) => {
-    if (!from || !to || from === to) return;
-    const cur = orderRef.current;
-    const next = cur.filter(k => k !== from);
-    const idx = next.indexOf(to);
-    next.splice(idx < 0 ? next.length : idx, 0, from);
-    setIconOrder(next);
-    orderRef.current = next;
-    if (currentUser) {
-      desktopService.saveIcons(next.map((key, i) => ({ key, x: i, y: 0 }))).catch(() => {});
+  const moveExplorerItem = useCallback(async (item, targetFolderId) => {
+    if (item.type === 'app') {
+      setAppFolders((current) => {
+        const next = { ...current };
+        if (targetFolderId == null) delete next[item.key];
+        else next[item.key] = targetFolderId;
+        return next;
+      });
+      return;
     }
+    if (item.kind === 'folder' && targetFolderId != null) {
+      const descendants = await getFolderTreeIds(item.id);
+      if (descendants.has(String(targetFolderId))) return;
+    }
+    const updated = await desktopService.updateFile(item.id, { parent: targetFolderId ?? null });
+    setDesktopFiles((current) => {
+      const remaining = current.filter((entry) => String(entry.id) !== String(item.id));
+      return targetFolderId == null ? [...remaining, { ...updated, parent: null }] : remaining;
+    });
+    setFolderRefreshVersion((version) => version + 1);
+  }, []);
+
+  useEffect(() => {
+    appFoldersOwnerRef.current = appFoldersStorageKey(currentUser);
+    appFoldersLoadedRef.current = false;
+    setAppFolders(readAppFolders(currentUser));
   }, [currentUser]);
 
-  // HTML5 拖拽事件
-  const onIconDragStart = (e, key) => {
-    setDragKey(key);
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', key);
-  };
-  const onIconDragOver = (e) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-  };
-  const onIconDrop = (e, key) => {
-    e.preventDefault();
-    const from = e.dataTransfer.getData('text/plain') || dragKey;
-    reorderIcon(from, key);
-    setDragKey(null);
-  };
+  useEffect(() => {
+    if (!currentUser || appFoldersOwnerRef.current !== appFoldersStorageKey(currentUser)) return;
+    if (!appFoldersLoadedRef.current) {
+      appFoldersLoadedRef.current = true;
+      return;
+    }
+    try {
+      window.localStorage.setItem(appFoldersStorageKey(currentUser), JSON.stringify(appFolders));
+    } catch (error) {
+      console.error('Failed to save desktop app folders.', error);
+    }
+  }, [appFolders, currentUser]);
 
-  // 根据 key 渲染单个图标
-  const renderIcon = (key) => {
-    const dragging = dragKey === key;
-    const dragProps = {
-      draggable: true,
-      onDragStart: (e) => onIconDragStart(e, key),
-      onDragOver: onIconDragOver,
-      onDrop: (e) => onIconDrop(e, key),
-      onDragEnd: () => setDragKey(null),
+  // 拖拽：mousedown 只记起点不渲染；真正移动超过阈值才激活拖拽（fixed 跟随），松手吸附落库
+  useEffect(() => {
+    const onMove = (e) => {
+      const pending = dragPendingRef.current;
+      if (!pending) return;
+      const dx = e.clientX - pending.startX;
+      const dy = e.clientY - pending.startY;
+      if (!pending.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+      if (!pending.moved) {
+        pending.moved = true;
+        setDragState({ ...pending });
+      }
+      const desktop = document.querySelector('.desktop-icons');
+      const rect = desktop ? desktop.getBoundingClientRect() : { left: 35, top: 35 };
+      const x = Math.max(0, e.clientX - rect.left - pending.grabX);
+      const y = Math.max(0, e.clientY - rect.top - pending.grabY);
+      setDragPos({ x, y });
     };
-    const cls = `desktop-icon${dragging ? ' dragging' : ''}`;
+    const onUp = (event) => {
+      const pending = dragPendingRef.current;
+      dragPendingRef.current = null;
+      if (!pending || !pending.moved) return; // 没拖动过：交给 dblclick 正常处理
+      justDraggedRef.current = true;
+      setTimeout(() => { justDraggedRef.current = false; }, 300);
+      const dropTarget = document.elementFromPoint?.(event.clientX, event.clientY)?.closest('[data-folder-id]');
+      if (dropTarget && pending.item) {
+        const targetFolderId = dropTarget.dataset.folderId;
+        if (String(targetFolderId) !== String(pending.item.id)) {
+          if (pending.item.kind === 'folder') {
+            try {
+              const path = JSON.parse(dropTarget.closest('.file-explorer')?.dataset.folderPath || '[]');
+              if (path.some((id) => String(id) === String(pending.item.id))) {
+                setDragState(null);
+                setDragPos(null);
+                return;
+              }
+            } catch {
+              setDragState(null);
+              setDragPos(null);
+              return;
+            }
+          }
+          setDragState(null);
+          setDragPos(null);
+          moveExplorerItem(pending.item, targetFolderId).catch((error) => {
+            setDesktopFilesError(error.message || '无法将项目移入文件夹。');
+          });
+          return;
+        }
+      }
+      setDragState(null);
+      const desktop = document.querySelector('.desktop-icons');
+      const rect = desktop?.getBoundingClientRect();
+      const finalPos = rect ? {
+        x: event.clientX - rect.left - pending.grabX,
+        y: event.clientY - rect.top - pending.grabY
+      } : dragPosRef.current;
+      setDragPos(null);
+      if (finalPos) {
+        const row = Math.max(0, Math.min(desktopGridRows - 1, Math.round(finalPos.y / ICON_GRID_ROW)));
+        const column = Math.max(0, Math.min(desktopGridColumns - 1, Math.round(finalPos.x / ICON_GRID_COLUMN)));
+        const occupied = new Set(Object.entries(desktopGridLayout)
+          .filter(([key]) => key !== pending.key)
+          .map(([, cell]) => cell.column * desktopGridRows + cell.row));
+        const cell = findFreeGridCell(
+          column * desktopGridRows + row,
+          desktopGridRows,
+          desktopGridColumns,
+          occupied
+        );
+        const next = {
+          ...positionsRef.current,
+          [pending.key]: { x: cell.column * ICON_GRID_COLUMN, y: cell.row * ICON_GRID_ROW }
+        };
+        setIconPositions(next);
+        positionsRef.current = next;
+        if (currentUser) {
+          const icons = Object.entries(next).map(([k, p]) => ({ key: k, x: p.x, y: p.y }));
+          desktopService.saveIcons(icons).catch((error) => {
+            console.error('Failed to save desktop icon positions.', error);
+          });
+        }
+      }
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [currentUser, desktopGridColumns, desktopGridLayout, desktopGridRows, moveExplorerItem]);
 
-    // 应用图标
-    const app = APP_LIST.find(a => a.key === key);
-    if (app) {
-      const AppIcon = app.icon;
-      return (
-        <div key={key} className={cls} {...dragProps}
-          title={key === 'messages' ? messageCountError || undefined : undefined}
-          onDoubleClick={() => openApp(key)}
-          onContextMenu={(e) => handleContextMenu(e, { type: 'app', key, name: t(app.i18n) })}>
-          <div className={`icon-visual ${app.color}`}><AppIcon size={30} strokeWidth={2} /></div>
-          <div className="icon-label">{t(app.i18n)}</div>
-          {key === 'messages' && unreadMessages > 0 && (
-            <span className="desktop-app-unread">{unreadMessages > 99 ? '99+' : unreadMessages}</span>
-          )}
-        </div>
-      );
-    }
-
-    // 管理员图标
-    if (key === 'admin') {
-      return (
-        <div key={key} className={cls} {...dragProps}
-          onDoubleClick={() => openApp('admin')}
-          onContextMenu={(e) => handleContextMenu(e, { type: 'app', key: 'admin', name: t(ADMIN_APP.i18n) })}>
-          <div className={`icon-visual ${ADMIN_APP.color}`}><AdminIcon size={30} strokeWidth={2} /></div>
-          <div className="icon-label">{t(ADMIN_APP.i18n)}</div>
-        </div>
-      );
-    }
-
-    // 文件/文件夹
-    if (key.startsWith('file-')) {
-      const file = desktopFiles.find(f => `file-${f.id}` === key);
-      if (!file) return null;
-      const FileIcon = file.kind === 'folder' ? LayoutGrid : BookOpen;
-      return (
-        <div key={key} className={cls} {...dragProps}
-          onDoubleClick={() => { if (file.kind === 'folder') loadDesktop(); else openTextFile(file); }}
-          onContextMenu={(e) => handleContextMenu(e, { type: 'file', file })}>
-          <div className={`icon-visual ${file.kind === 'folder' ? 'icon-amber' : 'icon-blue'}`}>
-            <FileIcon size={30} strokeWidth={2} />
-          </div>
-          {editingFileId === file.id ? (
-            <input
-              className="icon-rename-input"
-              value={editName}
-              autoFocus
-              onChange={(e) => setEditName(e.target.value)}
-              onBlur={() => commitRename(file)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') e.target.blur();
-                if (e.key === 'Escape') { setEditName(file.name); setEditingFileId(null); }
-              }}
-              onMouseDown={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-            />
-          ) : (
-            <div className="icon-label" title={file.name}>{file.name}</div>
-          )}
-        </div>
-      );
-    }
-    return null;
-  };
+  // dragPos 同步到 ref，供 mouseup 读取最终位置
+  useEffect(() => { dragPosRef.current = dragPos; }, [dragPos]);
 
   // 点击空白处关闭右键菜单
   useEffect(() => {
@@ -556,6 +666,34 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
       window.removeEventListener('contextmenu', close);
     };
   }, [contextMenu]);
+
+  const startDrag = (e, key, item) => {
+    if (e.button !== 0) return;
+    // 只在 ref 里记录起点，不触发 setState —— 保证单击/双击不引起重渲染
+    const iconEl = e.currentTarget;
+    const iconRect = iconEl.getBoundingClientRect();
+    const grabX = e.clientX - iconRect.left;
+    const grabY = e.clientY - iconRect.top;
+    dragPendingRef.current = {
+      key, startX: e.clientX, startY: e.clientY, grabX, grabY,
+      item, moved: false,
+    };
+  };
+
+  const iconProps = (key) => {
+    const dragging = dragState?.key === key;
+    const cell = desktopGridLayout[key] || { row: 0, column: 0 };
+    const style = {
+      gridRow: cell.row + 1,
+      gridColumn: cell.column + 1
+    };
+    if (dragging && dragPos) {
+      style.transform = `translate(${dragPos.x - cell.column * ICON_GRID_COLUMN}px, ${dragPos.y - cell.row * ICON_GRID_ROW}px)`;
+    } else {
+      style.transform = undefined;
+    }
+    return { className: `desktop-icon${dragging ? ' dragging' : ''}`, style };
+  };
 
   const handleContextMenu = (e, target) => {
     e.preventDefault();
@@ -586,17 +724,33 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     }
   };
 
+  const handleDesktopDrop = async (event, targetFolderId = null) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const raw = event.dataTransfer.getData('application/x-veyth-desktop-item');
+    if (!raw) return;
+    try {
+      const item = JSON.parse(raw);
+      if (item.kind === 'folder' && String(item.id) === String(targetFolderId)) return;
+      await moveExplorerItem(item, targetFolderId);
+    } catch (error) {
+      setDesktopFilesError(error.message || '无法移动桌面项目。');
+    }
+  };
+
   const createDesktopItem = async (kind) => {
     setContextMenu(null);
     if (!currentUser) return;
     const name = kind === 'folder' ? '新建文件夹' : '新建文本文档.txt';
     try {
       const file = await desktopService.createFile(name, kind, null, {
-        x: defaultOrder.length, y: 0,
+        x: 20, y: 20 + desktopFiles.length * GRID,
       });
       setDesktopFiles(prev => [...prev, file]);
       if (kind !== 'folder') openTextFile(file);
-    } catch (_) { /* 忽略创建失败 */ }
+    } catch (error) {
+      setDesktopFilesError(error.message || '无法创建桌面项目。');
+    }
   };
 
   const openTextFile = (file) => {
@@ -609,18 +763,136 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         onSave: async (name, content) => {
           const updated = await desktopService.updateFile(file.id, { name, content });
           setDesktopFiles(prev => prev.map(f => f.id === file.id ? { ...f, ...updated } : f));
+          setFolderRefreshVersion((version) => version + 1);
         },
       },
+    });
+  };
+
+  const openFolder = (folder) => {
+    const apps = [
+      ...APP_LIST.map((app) => ({
+        kind: 'app',
+        key: app.key,
+        title: t(app.i18n),
+        icon: app.icon
+      })),
+      ...(currentUser?.is_staff ? [{
+        kind: 'app',
+        key: 'admin',
+        title: t(ADMIN_APP.i18n),
+        icon: ADMIN_APP.icon
+      }] : [])
+    ];
+    createWindow({
+      key: `folder-${folder.id}`,
+      title: folder.name,
+      Component: FileExplorer,
+      props: {
+        folder,
+        apps,
+        appFolders,
+        refreshVersion: folderRefreshVersion,
+        onOpenApp: (key) => openApp(key),
+        onOpenFile: openTextFile,
+        onMoveItem: moveExplorerItem,
+        onCreateItem: async (kind, parent) => {
+          const name = kind === 'folder' ? '新建文件夹' : '新建文本文档.txt';
+          const file = await desktopService.createFile(name, kind, parent);
+          if (parent == null) setDesktopFiles((current) => [...current, file]);
+          setFolderRefreshVersion((version) => version + 1);
+          return file;
+        },
+        onRenameItem: async (item, name) => {
+          const updated = await desktopService.updateFile(item.id, { name });
+          setDesktopFiles((current) => current.map((file) => (
+            String(file.id) === String(item.id) ? { ...file, ...updated } : file
+          )));
+          if (item.kind === 'folder') {
+            setWindows((current) => current.map((win) => (
+              String(win.props?.folder?.id) === String(item.id)
+                ? { ...win, title: updated.name, props: { ...win.props, folder: updated } }
+                : win
+            )));
+          }
+          setFolderRefreshVersion((version) => version + 1);
+          return updated;
+        },
+        onDeleteFile: async (file) => {
+          await desktopService.deleteFile(file.id);
+          setDesktopFiles((current) => current.filter((entry) => String(entry.id) !== String(file.id)));
+          setFolderRefreshVersion((version) => version + 1);
+        },
+        onDeleteFolder: async (target, deleteContents) => {
+          const children = await getFolderTreeItems(target.id);
+          const removedFolderIds = deleteContents
+            ? await getFolderTreeIds(target.id)
+            : new Set([String(target.id)]);
+          if (!deleteContents) {
+            for (const child of children) {
+              await desktopService.updateFile(child.id, { parent: null });
+            }
+            setDesktopFiles((current) => [
+              ...current.filter((entry) => String(entry.id) !== String(target.id)),
+              ...children.map((child) => ({ ...child, parent: null }))
+            ]);
+          } else {
+            setDesktopFiles((current) => current.filter((entry) => String(entry.id) !== String(target.id)));
+          }
+          await desktopService.deleteFile(target.id);
+          setAppFolders((current) => Object.fromEntries(Object.entries(current).filter(
+            ([, folderId]) => !removedFolderIds.has(String(folderId))
+          )));
+          setFolderRefreshVersion((version) => version + 1);
+        }
+      }
     });
   };
 
   const deleteDesktopItem = async (file) => {
     setContextMenu(null);
     if (!currentUser) return;
+    if (file.kind === 'folder') {
+      setFolderDeleteConfirmation(file);
+      return;
+    }
     try {
       await desktopService.deleteFile(file.id);
-      setDesktopFiles(prev => prev.filter(f => f.id !== file.id && f.parent !== file.id));
-    } catch (_) { /* 忽略删除失败 */ }
+      setDesktopFiles(prev => prev.filter(f => String(f.id) !== String(file.id)));
+      setFolderRefreshVersion((version) => version + 1);
+    } catch (error) {
+      console.error('Failed to delete a desktop file.', error);
+    }
+  };
+
+  const confirmDeleteDesktopFolder = async (deleteContents) => {
+    const folder = folderDeleteConfirmation;
+    if (!folder) return;
+    setFolderDeleteConfirmation(null);
+    try {
+      const children = await getFolderTreeItems(folder.id);
+      const removedFolderIds = deleteContents
+        ? await getFolderTreeIds(folder.id)
+        : new Set([String(folder.id)]);
+      if (!deleteContents) {
+        for (const child of children) {
+          await desktopService.updateFile(child.id, { parent: null });
+        }
+        setDesktopFiles((current) => [
+          ...current.filter((entry) => String(entry.id) !== String(folder.id)),
+          ...children.map((child) => ({ ...child, parent: null }))
+        ]);
+      } else {
+        setDesktopFiles((current) => current.filter((entry) => String(entry.id) !== String(folder.id)));
+      }
+      await desktopService.deleteFile(folder.id);
+      setAppFolders((current) => Object.fromEntries(
+        Object.entries(current).filter(([, folderId]) => !removedFolderIds.has(String(folderId)))
+      ));
+      setFolderRefreshVersion((version) => version + 1);
+    } catch (error) {
+      console.error('Failed to delete a desktop folder.', error);
+    }
   };
 
   const startRename = (file) => {
@@ -815,10 +1087,11 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
           onLoginSuccess={onLoginSuccess}
           currentUser={currentUser}
           {...(win.props || {})}
+          {...(win.Component === FileExplorer ? { appFolders, refreshVersion: folderRefreshVersion } : {})}
         />
       </Window>
     );
-  }), [windows, language, onLoginSuccess, currentUser, focusWindow, snapWindow]);
+  }), [windows, language, onLoginSuccess, currentUser, focusWindow, snapWindow, appFolders, folderRefreshVersion]);
 
   return (
     <div className="desktop-root">
@@ -827,8 +1100,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         style={{
           backgroundImage: (() => {
             if (wallpaper.startsWith('url:')) {
-              const url = wallpaper.slice(4);
-              return `linear-gradient(135deg, rgba(0,0,0,.25), rgba(0,0,0,.25)), url("${url}")`;
+              return `linear-gradient(135deg, rgba(0,60,130,.45), rgba(0,0,0,.55)), url(${wallpaper.slice(4)})`;
             }
             const wp = WALLPAPERS.find(w => w.id === wallpaper) || WALLPAPERS[0];
             if (wp.css) return wp.css;
@@ -837,11 +1109,112 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         }}
       />
 
+      {desktopFilesError && (
+        <div className="desktop-file-error" role="alert">
+          <span>{desktopFilesError}</span>
+          <button type="button" aria-label="关闭" onClick={() => setDesktopFilesError('')}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       <div
         className="desktop-icons"
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes('application/x-veyth-desktop-item')) event.preventDefault();
+        }}
+        onDrop={(event) => handleDesktopDrop(event)}
         onContextMenu={(e) => handleContextMenu(e, { type: 'desktop' })}
       >
-        {orderedKeys.map(renderIcon)}
+        {APP_LIST.filter((app) => !appFolders[app.key]).map((app) => {
+          const AppIcon = app.icon;
+          const ip = iconProps(app.key);
+          return (
+            <div
+              key={app.key}
+              className={ip.className}
+              style={ip.style}
+              data-app-key={app.key}
+              title={app.key === 'messages' ? messageCountError || undefined : undefined}
+              onMouseDown={(e) => startDrag(e, app.key, { type: 'app', kind: 'app', key: app.key })}
+              onDoubleClick={() => { if (!justDraggedRef.current) openApp(app.key); }}
+              onContextMenu={(e) => handleContextMenu(e, { type: 'app', key: app.key, name: t(app.i18n) })}
+            >
+              <div className={`icon-visual ${app.color}`}>
+                <AppIcon size={30} strokeWidth={2} />
+              </div>
+              <div className="icon-label">{t(app.i18n)}</div>
+              {app.key === 'messages' && unreadMessages > 0 && (
+                <span className="desktop-app-unread">{unreadMessages > 99 ? '99+' : unreadMessages}</span>
+              )}
+            </div>
+          );
+        })}
+        {currentUser?.is_staff && !appFolders.admin && (() => {
+          const ip = iconProps('admin');
+          return (
+          <div
+            className={ip.className}
+            style={ip.style}
+            data-app-key="admin"
+            onMouseDown={(e) => startDrag(e, 'admin', { type: 'app', kind: 'app', key: 'admin' })}
+            onDoubleClick={() => { if (!justDraggedRef.current) openApp('admin'); }}
+            onContextMenu={(e) => handleContextMenu(e, { type: 'app', key: 'admin', name: t(ADMIN_APP.i18n) })}
+          >
+            <div className={`icon-visual ${ADMIN_APP.color}`}>
+              <AdminIcon size={30} strokeWidth={2} />
+            </div>
+            <div className="icon-label">{t(ADMIN_APP.i18n)}</div>
+          </div>
+          );
+        })()}
+        {desktopFiles.map((file) => {
+          const fkey = `file-${file.id}`;
+          const ip = iconProps(fkey);
+          const FileIcon = file.kind === 'folder' ? Folder : FileText;
+          return (
+            <div
+              key={file.id}
+              className={ip.className}
+              style={ip.style}
+              data-folder-id={file.kind === 'folder' ? file.id : undefined}
+              onDragOver={(event) => {
+                if (file.kind === 'folder' && event.dataTransfer.types.includes('application/x-veyth-desktop-item')) event.preventDefault();
+              }}
+              onDrop={(event) => {
+                if (file.kind === 'folder') handleDesktopDrop(event, file.id);
+              }}
+              onMouseDown={(e) => startDrag(e, fkey, { type: 'file', kind: file.kind, id: file.id })}
+              onDoubleClick={() => {
+                if (justDraggedRef.current) return;
+                if (file.kind === 'folder') openFolder(file);
+                else openTextFile(file);
+              }}
+              onContextMenu={(e) => handleContextMenu(e, { type: 'file', file })}
+            >
+              <div className={`icon-visual ${file.kind === 'folder' ? 'icon-amber' : 'icon-blue'}`}>
+                <FileIcon size={30} strokeWidth={2} />
+              </div>
+              {editingFileId === file.id ? (
+                <input
+                  className="icon-rename-input"
+                  value={editName}
+                  autoFocus
+                  onChange={(e) => setEditName(e.target.value)}
+                  onBlur={() => commitRename(file)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.target.blur();
+                    if (e.key === 'Escape') { setEditName(file.name); setEditingFileId(null); }
+                  }}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                />
+              ) : (
+                <div className="icon-label" title={file.name}>{file.name}</div>
+              )}
+            </div>
+          );
+        })}
         {messageToast && (
           <div className="message-toast" role="status">
             <button type="button" className="message-toast-content" onClick={openMessageToast}>
@@ -865,6 +1238,21 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
 
       {rendered}
 
+      {folderDeleteConfirmation && (
+        <div className="file-explorer-dialog-backdrop" role="presentation">
+          <section className="file-explorer-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="desktop-folder-delete-title">
+            <h2 id="desktop-folder-delete-title">删除文件夹</h2>
+            <p>是否一并删除文件夹内文件？</p>
+            <strong>{folderDeleteConfirmation.name}</strong>
+            <div className="file-explorer-dialog-actions">
+              <button type="button" onClick={() => setFolderDeleteConfirmation(null)}>取消</button>
+              <button type="button" onClick={() => confirmDeleteDesktopFolder(false)}>保留内容并移出</button>
+              <button type="button" className="danger" onClick={() => confirmDeleteDesktopFolder(true)}>一并删除</button>
+            </div>
+          </section>
+        </div>
+      )}
+
       {contextMenu && (
         <div
           className="desktop-context-menu"
@@ -880,7 +1268,11 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
             </>
           ) : contextMenu.target.type === 'file' ? (
             <>
-              <button type="button" onClick={() => { openTextFile(contextMenu.target.file); setContextMenu(null); }}>
+              <button type="button" onClick={() => {
+                if (contextMenu.target.file.kind === 'folder') openFolder(contextMenu.target.file);
+                else openTextFile(contextMenu.target.file);
+                setContextMenu(null);
+              }}>
                 {contextMenu.target.file.kind === 'folder' ? '打开' : '编辑'}
               </button>
               <button type="button" onClick={() => startRename(contextMenu.target.file)}>重命名</button>
