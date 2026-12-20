@@ -177,6 +177,61 @@ describe('Desktop search and account placement', () => {
     expect(await screen.findByTestId('desktop-window')).toHaveTextContent('Teams window');
   });
 
+  test('opens a desktop folder and shows its child files', async () => {
+    desktopService.listFiles.mockImplementation((parent = null) => Promise.resolve(
+      parent == null
+        ? [
+          { id: 61, name: 'Documents', kind: 'folder', parent: null },
+          { id: 62, name: 'notes.txt', kind: 'file', parent: null }
+        ]
+        : [{ id: 63, name: 'inside.txt', kind: 'file', parent: 61 }]
+    ));
+    render(
+      <LanguageProvider>
+        <Desktop currentUser={{ id: 9, username: 'alice' }} />
+      </LanguageProvider>
+    );
+
+    fireEvent.doubleClick(await screen.findByText('Documents'));
+    expect(await screen.findByRole('button', { name: 'inside.txt' })).toBeInTheDocument();
+    expect(desktopService.listFiles).toHaveBeenLastCalledWith(61);
+
+    const noteIcon = await screen.findByText('notes.txt');
+    const explorer = document.querySelector('.file-explorer');
+    const originalElementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = jest.fn(() => explorer);
+    fireEvent.mouseDown(noteIcon.closest('.desktop-icon'), { button: 0, clientX: 5, clientY: 5 });
+    fireEvent.mouseMove(window, { clientX: 25, clientY: 25 });
+    fireEvent.mouseUp(window, { clientX: 25, clientY: 25 });
+    await waitFor(() => expect(desktopService.updateFile).toHaveBeenCalledWith(62, { parent: '61' }));
+    document.elementFromPoint = originalElementFromPoint;
+  });
+
+  test('moves an application into a desktop folder with mouse dragging', async () => {
+    desktopService.listFiles.mockResolvedValue([
+      { id: 71, name: 'Archive', kind: 'folder', parent: null }
+    ]);
+    render(
+      <LanguageProvider>
+        <Desktop currentUser={{ id: 9, username: 'alice' }} />
+      </LanguageProvider>
+    );
+
+    const app = await waitFor(() => document.querySelector('[data-app-key="messages"]'));
+    const folder = await screen.findByText('Archive');
+    const folderIcon = folder.closest('[data-folder-id]');
+    const originalElementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = jest.fn(() => folderIcon);
+
+    fireEvent.mouseDown(app, { button: 0, clientX: 5, clientY: 5 });
+    fireEvent.mouseMove(window, { clientX: 30, clientY: 30 });
+    fireEvent.mouseUp(window, { clientX: 30, clientY: 30 });
+
+    await waitFor(() => expect(document.querySelector('[data-app-key="messages"]')).not.toBeInTheDocument());
+    expect(JSON.parse(window.localStorage.getItem('veyth-desktop-app-folders:9'))).toEqual({ messages: '71' });
+    document.elementFromPoint = originalElementFromPoint;
+  });
+
   test('polls for new private messages and opens the notified conversation', async () => {
     jest.useFakeTimers();
     listConversations.mockResolvedValueOnce({ results: [{

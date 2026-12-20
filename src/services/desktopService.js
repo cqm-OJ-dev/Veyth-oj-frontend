@@ -48,8 +48,15 @@ export const desktopService = {
   },
   /** 列出桌面文件（parent 为空则根目录） */
   listFiles(parent = null) {
-    const q = parent ? `?parent=${encodeURIComponent(parent)}` : '';
-    return request('/desktop/files' + q).then(d => d.files || []);
+    const hasParent = parent !== null && parent !== undefined;
+    const q = hasParent ? `?parent=${encodeURIComponent(parent)}` : '';
+    return request('/desktop/files' + q).then((data) => {
+      const files = Array.isArray(data)
+        ? data
+        : data.files ?? data.results ?? data.data?.files ?? data.data?.results;
+      if (!Array.isArray(files)) throw new Error('文件列表响应格式错误。');
+      return files;
+    });
   },
   /** 新建文件/文件夹 */
   createFile(name, kind = 'file', parent = null, extra = {}) {

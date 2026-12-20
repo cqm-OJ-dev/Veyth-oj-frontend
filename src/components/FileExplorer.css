@@ -1,0 +1,254 @@
+.file-explorer {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  min-height: 240px;
+  flex-direction: column;
+  overflow: hidden;
+  color: #1f2937;
+  background: #f8fafc;
+  font-size: 13px;
+}
+
+.file-explorer-toolbar {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #fff;
+}
+
+.file-explorer-navigation {
+  display: flex;
+  gap: 3px;
+}
+
+.file-explorer-navigation button,
+.file-explorer-refresh,
+.file-explorer-more {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+}
+
+.file-explorer-navigation button:hover:not(:disabled),
+.file-explorer-refresh:hover,
+.file-explorer-more:hover {
+  background: #edf2f7;
+}
+
+.file-explorer-navigation button:disabled {
+  color: #cbd5e1;
+  cursor: default;
+}
+
+.file-explorer-breadcrumbs {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.file-explorer-breadcrumbs button {
+  overflow: hidden;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #334155;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.file-explorer-breadcrumbs button:hover { background: #f1f5f9; }
+.file-explorer-breadcrumbs span { color: #94a3b8; }
+
+.file-explorer-search {
+  display: flex;
+  width: min(230px, 30%);
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border: 1px solid #dbe2ea;
+  border-radius: 6px;
+  color: #64748b;
+}
+
+.file-explorer-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.file-explorer-actions {
+  display: flex;
+  min-height: 45px;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #fff;
+}
+
+.file-explorer-actions button {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #334155;
+  font: inherit;
+  cursor: pointer;
+}
+
+.file-explorer-actions button:hover {
+  border-color: #dbe2ea;
+  background: #f8fafc;
+}
+
+.file-explorer-actions .file-explorer-refresh { margin-left: auto; }
+
+.file-explorer-content {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 0 14px;
+}
+
+.file-explorer-column-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 8px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.file-explorer-row {
+  display: grid;
+  min-height: 43px;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(80px, 120px) 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-bottom: 1px solid #edf1f5;
+}
+
+.file-explorer-row:hover { background: #eef4fb; }
+.file-explorer-row.cut { opacity: .48; }
+.file-explorer-row svg.folder { color: #e6a323; }
+.file-explorer-row svg.file { color: #4386d7; }
+
+.file-explorer-item-name {
+  overflow: hidden;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  color: #1e293b;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.file-explorer-row > span { color: #64748b; font-size: 12px; }
+.file-explorer-row input { min-width: 0; padding: 4px 6px; border: 1px solid #60a5fa; border-radius: 4px; font: inherit; }
+.file-explorer-status { padding: 8px 14px; border-top: 1px solid #e2e8f0; background: #fff; color: #64748b; font-size: 12px; }
+.file-explorer-message { display: grid; min-height: 160px; place-items: center; color: #64748b; }
+.file-explorer-message.error { color: #b91c1c; }
+
+.file-explorer-menu-backdrop {
+  position: fixed;
+  z-index: 10020;
+  inset: 0;
+  border: 0;
+  background: transparent;
+}
+
+.file-explorer-context-menu {
+  position: fixed;
+  z-index: 10021;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid #dbe2ea;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .18);
+}
+
+.file-explorer-context-menu button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #334155;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.file-explorer-context-menu button:hover { background: #f1f5f9; }
+.file-explorer-context-menu button:disabled { color: #94a3b8; cursor: default; }
+.file-explorer-context-menu button:disabled:hover { background: transparent; }
+.file-explorer-context-menu button.danger { color: #b91c1c; }
+
+.file-explorer-dialog-backdrop {
+  position: fixed;
+  z-index: 10022;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, .45);
+}
+
+.file-explorer-delete-dialog {
+  width: min(440px, 100%);
+  padding: 22px;
+  border: 1px solid #dbe2ea;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, .25);
+}
+
+.file-explorer-delete-dialog h2 { margin: 0 0 10px; font-size: 18px; }
+.file-explorer-delete-dialog p { margin: 0 0 12px; color: #475569; }
+.file-explorer-delete-dialog strong { display: block; overflow: hidden; color: #334155; text-overflow: ellipsis; white-space: nowrap; }
+.file-explorer-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+.file-explorer-dialog-actions button { padding: 7px 10px; border: 1px solid #dbe2ea; border-radius: 6px; background: #fff; color: #334155; font: inherit; cursor: pointer; }
+.file-explorer-dialog-actions button.danger { border-color: #dc2626; background: #dc2626; color: #fff; }
+
+html[data-theme='dark'] .file-explorer { background: #0f172a; color: #e2e8f0; }
+html[data-theme='dark'] .file-explorer-toolbar,
+html[data-theme='dark'] .file-explorer-actions,
+html[data-theme='dark'] .file-explorer-status { border-color: #334155; background: #111827; }
+html[data-theme='dark'] .file-explorer-breadcrumbs button,
+html[data-theme='dark'] .file-explorer-actions button,
+html[data-theme='dark'] .file-explorer-item-name { color: #e2e8f0; }
+html[data-theme='dark'] .file-explorer-search,
+html[data-theme='dark'] .file-explorer-row { border-color: #334155; }
+html[data-theme='dark'] .file-explorer-row:hover { background: #1e293b; }

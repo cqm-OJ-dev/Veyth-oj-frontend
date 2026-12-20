@@ -35,12 +35,11 @@
     left: 35px;
     right: 0;
     bottom: 92px;
-    /* 默认按列整齐排列；拖拽过的图标才脱离网格自由定位 */
     display: grid;
     grid-auto-flow: column;
-    grid-template-rows: repeat(auto-fill, 106px);
-    grid-auto-columns: 90px;
-    gap: 6px 16px;
+    grid-template-rows: repeat(auto-fill, 112px);
+    grid-auto-columns: 106px;
+    gap: 0;
     align-content: start;
     overflow: hidden;
 }
@@ -48,6 +47,7 @@
 .desktop-icon {
     position: relative;
     width: 90px;
+    height: 106px;
     box-sizing: border-box;
     padding: 10px 8px;
     border-radius: 14px;
@@ -57,18 +57,39 @@
     user-select: none;
 }
 
-/* 被拖拽过、保存了位置的图标：脱离网格，按像素坐标固定 */
-.desktop-icon.positioned {
-    position: absolute;
-}
-
-/* 拖拽中：fixed 跟随鼠标，丝滑无动画 */
 .desktop-icon.dragging {
-    position: fixed;
+    z-index: 50;
     background: rgba(255, 255, 255, .2);
     box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
-    z-index: 50;
+    pointer-events: none;
     transition: none;
+}
+
+.desktop-file-error {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 10001;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: min(440px, calc(100vw - 32px));
+    padding: 10px 12px;
+    color: #fff;
+    background: rgba(112, 31, 31, .96);
+    border: 1px solid rgba(255, 160, 160, .5);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .32);
+    font-size: 13px;
+}
+
+.desktop-file-error button {
+    display: flex;
+    padding: 3px;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
 }
 
 .icon-rename-input {
