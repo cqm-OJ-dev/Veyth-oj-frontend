@@ -198,8 +198,11 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   const dragPosRef = useRef(null);                             // 拖拽实时位置的 ref（供 mouseup 读取）
   const [editingFileId, setEditingFileId] = useState(null);    // 正在重命名的文件
   const [editName, setEditName] = useState('');
-  const [wallpaper, setWallpaper] = useState('default');       // 当前壁纸 id
+  const [wallpaper, setWallpaper] = useState(() => {
+    try { return localStorage.getItem('veyth-wallpaper') || 'default'; } catch (_) { return 'default'; }
+  });
   const [wallpaperPanel, setWallpaperPanel] = useState(false); // 壁纸选择面板
+  const [customWallpaperUrl, setCustomWallpaperUrl] = useState('');
   const positionsRef = useRef(iconPositions);
   const appFoldersOwnerRef = useRef(appFoldersStorageKey(currentUser));
   const appFoldersLoadedRef = useRef(false);
@@ -702,9 +705,22 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
 
   const chooseWallpaper = async (id) => {
     setWallpaper(id);
+    try { localStorage.setItem('veyth-wallpaper', id); } catch (_) {}
     setWallpaperPanel(false);
     if (currentUser) {
       try { await desktopService.savePreference(id); } catch (_) { /* 保存失败仅影响持久化 */ }
+    }
+  };
+
+  const applyCustomWallpaper = async () => {
+    const url = customWallpaperUrl.trim();
+    if (!url) return;
+    const value = `url:${url}`;
+    setWallpaper(value);
+    try { localStorage.setItem('veyth-wallpaper', value); } catch (_) {}
+    setWallpaperPanel(false);
+    if (currentUser) {
+      try { await desktopService.savePreference(value); } catch (_) { /* 保存失败仅影响持久化 */ }
     }
   };
 
@@ -1083,6 +1099,9 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         className="desktop-background"
         style={{
           backgroundImage: (() => {
+            if (wallpaper.startsWith('url:')) {
+              return `linear-gradient(135deg, rgba(0,60,130,.45), rgba(0,0,0,.55)), url(${wallpaper.slice(4)})`;
+            }
             const wp = WALLPAPERS.find(w => w.id === wallpaper) || WALLPAPERS[0];
             if (wp.css) return wp.css;
             return `linear-gradient(135deg, rgba(0,60,130,.45), rgba(0,0,0,.55)), url(${wallpaperImg})`;
@@ -1292,6 +1311,27 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
                 <div className="wallpaper-name">{wp.name}</div>
               </div>
             ))}
+            <div className={`wallpaper-item${wallpaper.startsWith('url:') ? ' active' : ''}`}>
+              <div
+                className="wallpaper-custom-preview"
+                onClick={() => document.getElementById('wallpaper-url-input')?.focus()}
+                title="自定义链接"
+              >
+                <span>链接</span>
+              </div>
+              <div className="wallpaper-name">自定义</div>
+            </div>
+          </div>
+          <div className="wallpaper-custom-row">
+            <input
+              id="wallpaper-url-input"
+              type="text"
+              placeholder="粘贴图片链接（http/https）"
+              value={customWallpaperUrl}
+              onChange={(e) => setCustomWallpaperUrl(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') applyCustomWallpaper(); }}
+            />
+            <button type="button" onClick={applyCustomWallpaper}>应用</button>
           </div>
         </div>
       )}
