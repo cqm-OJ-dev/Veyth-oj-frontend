@@ -35,7 +35,7 @@
     left: 35px;
     right: 0;
     bottom: 92px;
-    /* 默认按列整齐排列；拖拽过的图标才脱离网格自由定位 */
+    /* 图标始终按列整齐排列（一列 5 个由视口高度决定），拖拽只改变顺序 */
     display: grid;
     grid-auto-flow: column;
     grid-template-rows: repeat(auto-fill, 106px);
@@ -52,23 +52,18 @@
     padding: 10px 8px;
     border-radius: 14px;
     text-align: center;
-    cursor: pointer;
-    transition: background .2s, box-shadow .2s;
+    cursor: grab;
+    transition: background .2s, box-shadow .2s, opacity .2s;
     user-select: none;
 }
 
-/* 被拖拽过、保存了位置的图标：脱离网格，按像素坐标固定 */
-.desktop-icon.positioned {
-    position: absolute;
-}
+.desktop-icon:active { cursor: grabbing; }
 
-/* 拖拽中：fixed 跟随鼠标，丝滑无动画 */
+/* 拖拽中的图标：半透明，留在 grid 原位 */
 .desktop-icon.dragging {
-    position: fixed;
+    opacity: .4;
     background: rgba(255, 255, 255, .2);
     box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
-    z-index: 50;
-    transition: none;
 }
 
 .icon-rename-input {
