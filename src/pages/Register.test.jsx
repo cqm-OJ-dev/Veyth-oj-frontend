@@ -19,10 +19,12 @@ jest.mock("../services/emailVerificationService", () => ({
 }));
 
 const axios = require("axios");
+const originalEmailVerificationSetting = process.env.REACT_APP_EMAIL_VERIFICATION_ENABLED;
 
 describe("Register", () => {
   beforeEach(() => {
     window.localStorage.setItem("veyth-language", "zh");
+    process.env.REACT_APP_EMAIL_VERIFICATION_ENABLED = "true";
     generateVerificationCode.mockReturnValue("Ab12Cd");
     sendVerificationEmail.mockResolvedValue({ status: 200 });
     axios.post.mockResolvedValue({ status: 201 });
@@ -31,6 +33,11 @@ describe("Register", () => {
   afterEach(() => {
     jest.clearAllMocks();
     window.localStorage.removeItem("veyth-language");
+    if (originalEmailVerificationSetting === undefined) {
+      delete process.env.REACT_APP_EMAIL_VERIFICATION_ENABLED;
+    } else {
+      process.env.REACT_APP_EMAIL_VERIFICATION_ENABLED = originalEmailVerificationSetting;
+    }
   });
 
   const renderRegister = () => render(
@@ -122,5 +129,41 @@ describe("Register", () => {
     fireEvent.click(screen.getByRole("button", { name: "注册" }));
     expect(await screen.findByText("邮箱验证码不正确，请重新输入。")).toBeInTheDocument();
     expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  test("skips the frontend email verification flow when the environment flag is false", async () => {
+    process.env.REACT_APP_EMAIL_VERIFICATION_ENABLED = "false";
+    renderRegister();
+
+    expect(screen.queryByPlaceholderText("邮箱验证码")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "发送验证码" })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("用户名"), {
+      target: { value: "test-user" }
+    });
+    fireEvent.change(screen.getByPlaceholderText("邮箱"), {
+      target: { value: "user@example.com" }
+    });
+    fireEvent.change(screen.getByPlaceholderText("密码"), {
+      target: { value: "password" }
+    });
+    fireEvent.change(screen.getByPlaceholderText("确认密码"), {
+      target: { value: "password" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "注册" }));
+
+    await waitFor(() => {
+      expect(axios.post).toHaveBeenCalledWith(
+        "https://api.example.com/api/auth/register/",
+        {
+          username: "test-user",
+          email: "user@example.com",
+          password: "password"
+        },
+        { headers: { "Content-Type": "application/json" } }
+      );
+    });
+    expect(sendVerificationEmail).not.toHaveBeenCalled();
+    expect(generateVerificationCode).not.toHaveBeenCalled();
   });
 });

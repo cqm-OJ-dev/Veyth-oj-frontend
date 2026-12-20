@@ -12,6 +12,7 @@ const Register = () => {
   const { t } = useLanguage();
   const emailInputRef = useRef(null);
   const apiRoot = API_BASE.replace(/\/+$/, "");
+  const emailVerificationEnabled = process.env.REACT_APP_EMAIL_VERIFICATION_ENABLED !== "false";
 
   const [formData, setFormData] = useState({
     username: "",
@@ -55,6 +56,7 @@ const Register = () => {
   };
 
   const sendCode = async () => {
+    if (!emailVerificationEnabled) return;
     setError("");
     setSuccess("");
 
@@ -87,20 +89,17 @@ const Register = () => {
       return;
     }
 
-    const enteredCode = verificationInput.trim();
-    if (!verificationCode || Date.now() >= codeExpiresAt) {
-      setError(t("register.verificationRequired"));
-      return;
-    }
+    if (emailVerificationEnabled) {
+      const enteredCode = verificationInput.trim();
+      if (!verificationCode || Date.now() >= codeExpiresAt || !enteredCode) {
+        setError(t("register.verificationRequired"));
+        return;
+      }
 
-    if (!enteredCode) {
-      setError(t("register.verificationRequired"));
-      return;
-    }
-
-    if (enteredCode !== verificationCode) {
-      setError(t("register.verificationCodeInvalid"));
-      return;
+      if (enteredCode !== verificationCode) {
+        setError(t("register.verificationCodeInvalid"));
+        return;
+      }
     }
 
     setLoading(true);
@@ -183,33 +182,37 @@ const Register = () => {
               onChange={handleChange}
             />
 
-            <div className="verification-code-row">
-              <input
-                name="verificationCode"
-                type="text"
-                inputMode="text"
-                autoComplete="one-time-code"
-                maxLength={6}
-                pattern="[A-Za-z0-9]{6}"
-                placeholder={t("register.verificationCode")}
-                value={verificationInput}
-                onChange={(e) => setVerificationInput(e.target.value)}
-                required
-              />
-              <button
-                className="send-verification-code"
-                type="button"
-                onClick={sendCode}
-                disabled={sendingCode || loading || countdown > 0}
-              >
-                {sendingCode
-                  ? t("register.sendingCode")
-                  : countdown > 0
-                    ? `${countdown}秒后重发`
-                    : t("register.sendCode")}
-              </button>
-            </div>
-            {codeSent && <p className="verification-code-hint">{t("register.codeExpiry")}</p>}
+            {emailVerificationEnabled && (
+              <>
+                <div className="verification-code-row">
+                  <input
+                    name="verificationCode"
+                    type="text"
+                    inputMode="text"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    pattern="[A-Za-z0-9]{6}"
+                    placeholder={t("register.verificationCode")}
+                    value={verificationInput}
+                    onChange={(e) => setVerificationInput(e.target.value)}
+                    required
+                  />
+                  <button
+                    className="send-verification-code"
+                    type="button"
+                    onClick={sendCode}
+                    disabled={sendingCode || loading || countdown > 0}
+                  >
+                    {sendingCode
+                      ? t("register.sendingCode")
+                      : countdown > 0
+                        ? `${countdown}秒后重发`
+                        : t("register.sendCode")}
+                  </button>
+                </div>
+                {codeSent && <p className="verification-code-hint">{t("register.codeExpiry")}</p>}
+              </>
+            )}
 
             <div className="password-wrapper">
               <input
