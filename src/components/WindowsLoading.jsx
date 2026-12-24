@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import './WindowsLoading.css';
 
 /**
- * Windows 11 风格开机加载动画：环形流光圆点 + 中央 Logo。
+ * Windows 开机加载动画：纯黑背景、居中上方 Logo、下方 Windows 环形转圈。
  * Logo 支持自定义（优先级：props > localStorage 自定义 > 后端站点设置 > 默认 OJ Logo）。
  * 默认使用本站 OJ Logo：/logo.png
  */
-export default function WindowsLoading({ logo, text }) {
+export default function WindowsLoading({ logo }) {
   const DEFAULT_LOGO = '/logo.png';
   const [broken, setBroken] = useState(false);
 
@@ -22,25 +22,25 @@ export default function WindowsLoading({ logo, text }) {
 
   return (
     <div className="win-loading-screen" role="status" aria-live="polite">
-      <div className="win-loading-ring" aria-hidden="true">
-        {Array.from({ length: 12 }, (_, i) => (
-          <span key={i} className="win-loading-dot" style={{ '--i': i }} />
-        ))}
+      <div className="win-loading-stack">
+        <div className="win-loading-logo-box" aria-hidden="true">
+          {!broken && src ? (
+            <img
+              src={src}
+              alt="OJ Logo"
+              className="win-loading-logo"
+              onError={() => setBroken(true)}
+            />
+          ) : (
+            <span className="win-loading-logo-fallback">OJ</span>
+          )}
+        </div>
+        <div className="win-loading-ring" aria-hidden="true">
+          {Array.from({ length: 12 }, (_, i) => (
+            <span key={i} className="win-loading-dot" style={{ '--i': i }} />
+          ))}
+        </div>
       </div>
-      <div className="win-loading-center" aria-hidden="true">
-        {!broken && src ? (
-          <img
-            src={src}
-            alt="OJ Logo"
-            className="win-loading-logo"
-            onError={() => setBroken(true)}
-          />
-        ) : (
-          <span className="win-loading-logo-fallback">OJ</span>
-        )}
-      </div>
-      <div className="win-loading-text">{text || '加载中'}</div>
-      <div className="win-loading-dots"><i /><i /><i /></div>
     </div>
   );
 }

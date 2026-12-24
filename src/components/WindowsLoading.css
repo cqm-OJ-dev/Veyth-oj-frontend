@@ -1,57 +1,31 @@
-/* Windows 11 风格开机加载动画：环形流光圆点 + 中央自定义 Logo */
+/* Windows 开机加载动画：纯黑背景 + 上方居中 Logo + 下方 Windows 环形转圈 */
 .win-loading-screen {
     position: fixed;
     inset: 0;
     z-index: 99999;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(circle at 50% 45%, #102a4c 0%, #0b1a2e 60%, #06101e 100%);
+    background: #000000;
     color: #fff;
     font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
     user-select: none;
 }
 
-/* 环形容器：12 个圆点按圆周分布 */
-.win-loading-ring {
-    position: relative;
-    width: 184px;
-    height: 184px;
+.win-loading-stack {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 44px;
 }
 
-.win-loading-dot {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 9px;
-    height: 9px;
-    margin: -4.5px 0 0 -4.5px;
-    border-radius: 50%;
-    background: #4cc2ff;
-    opacity: .18;
-    transform: rotate(calc(var(--i) * 30deg)) translateY(-80px);
-    animation: win-dot-glow 1.8s linear infinite;
-    animation-delay: calc(var(--i) * -0.15s);
-}
-
-@keyframes win-dot-glow {
-    0%   { opacity: .16; background: #4cc2ff; box-shadow: none; }
-    55%  { opacity: 1;   background: #ffffff; box-shadow: 0 0 12px 3px rgba(76, 194, 255, .75); }
-    100% { opacity: .16; background: #4cc2ff; box-shadow: none; }
-}
-
-/* 中央 Logo 圆盘 */
-.win-loading-center {
-    position: absolute;
-    width: 106px;
-    height: 106px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, .96);
-    box-shadow: 0 0 0 2px rgba(76, 194, 255, .35), 0 8px 28px rgba(0, 0, 0, .45);
+/* 上方居中 Logo */
+.win-loading-logo-box {
+    width: 112px;
+    height: 112px;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, .06);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -62,48 +36,44 @@
     width: 100%;
     height: 100%;
     object-fit: contain;
-    padding: 10px;
+    padding: 8px;
 }
 
 .win-loading-logo-fallback {
-    font-size: 32px;
+    font-size: 36px;
     font-weight: 800;
-    color: #0b1a2e;
+    color: #fff;
     letter-spacing: 1px;
 }
 
-.win-loading-text {
-    margin-top: 30px;
-    font-size: 15px;
-    font-weight: 400;
-    letter-spacing: 2px;
-    color: #e8eef7;
+/* 下方 Windows 转圈：12 个圆点环形流光旋转 */
+.win-loading-ring {
+    position: relative;
+    width: 104px;
+    height: 104px;
 }
 
-.win-loading-dots {
-    display: flex;
-    gap: 6px;
-    margin-top: 12px;
-}
-
-.win-loading-dots i {
-    width: 5px;
-    height: 5px;
+.win-loading-dot {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
     border-radius: 50%;
     background: #4cc2ff;
-    opacity: .3;
-    animation: win-dot 1.2s infinite ease-in-out;
+    opacity: .15;
+    transform: rotate(calc(var(--i) * 30deg)) translateY(-44px);
+    animation: win-dot-glow 1.8s linear infinite;
+    animation-delay: calc(var(--i) * -0.15s);
 }
 
-.win-loading-dots i:nth-child(2) { animation-delay: .2s; }
-.win-loading-dots i:nth-child(3) { animation-delay: .4s; }
-
-@keyframes win-dot {
-    0%, 80%, 100% { opacity: .3; transform: scale(1); }
-    40% { opacity: 1; transform: scale(1.3); }
+@keyframes win-dot-glow {
+    0%   { opacity: .12; background: #4cc2ff; box-shadow: none; }
+    55%  { opacity: 1;   background: #ffffff; box-shadow: 0 0 10px 2px rgba(76, 194, 255, .8); }
+    100% { opacity: .12; background: #4cc2ff; box-shadow: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .win-loading-dot { animation-duration: 4s; }
-    .win-loading-dots i { animation: none; opacity: .8; }
 }
