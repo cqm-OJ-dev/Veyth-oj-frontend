@@ -154,7 +154,7 @@ const APP_RESOLVERS = {
   }
 };
 
-export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
+export default function Desktop({ currentUser, onLoginSuccess, onLogout, adminEnabled = true }) {
   const { t, language } = useLanguage();
   const [windows, setWindows] = useState([]);
   const [zBase, setZBase] = useState(100);
@@ -203,15 +203,18 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
   });
   const [wallpaperPanel, setWallpaperPanel] = useState(false); // 壁纸选择面板
   const [customWallpaperUrl, setCustomWallpaperUrl] = useState('');
+  const [customLoadingLogo, setCustomLoadingLogo] = useState(() => {
+    try { return localStorage.getItem('veyth-loading-logo') || ''; } catch (_) { return ''; }
+  }); // 自定义开机加载 Logo 链接
   const positionsRef = useRef(iconPositions);
   const appFoldersOwnerRef = useRef(appFoldersStorageKey(currentUser));
   const appFoldersLoadedRef = useRef(false);
   const GRID = 96;
   const desktopGridItems = useMemo(() => [
     ...APP_LIST.filter((app) => !appFolders[app.key]).map((app) => ({ key: app.key })),
-    ...(currentUser?.is_staff && !appFolders.admin ? [{ key: 'admin' }] : []),
+    ...(currentUser?.is_staff && adminEnabled && !appFolders.admin ? [{ key: 'admin' }] : []),
     ...desktopFiles.map((file) => ({ key: `file-${file.id}` }))
-  ], [appFolders, currentUser?.is_staff, desktopFiles]);
+  ], [appFolders, currentUser?.is_staff, adminEnabled, desktopFiles]);
   const desktopGridLayout = useMemo(
     () => createDesktopGridLayout(desktopGridItems, iconPositions, desktopGridRows, desktopGridColumns),
     [desktopGridItems, desktopGridColumns, desktopGridRows, iconPositions]
@@ -448,7 +451,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     let active = true;
     setSearchLoading(true);
     setSearchError(false);
-    const apps = [...APP_LIST, ...(currentUser?.is_staff ? [ADMIN_APP] : [])]
+    const apps = [...APP_LIST, ...(currentUser?.is_staff && adminEnabled ? [ADMIN_APP] : [])]
       .filter((app) => `${t(app.i18n)} ${app.key}`.toLocaleLowerCase().includes(query));
     setSearchResults({ apps, problems: [], submissions: [], contests: [] });
     setSelectedSearchResult(null);
@@ -724,6 +727,19 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
     }
   };
 
+  // 自定义开机加载动画 Logo：本地即时生效，超级管理员同时保存到站点设置
+  const applyLoadingLogo = async (url) => {
+    const value = (url || '').trim();
+    try {
+      if (value) localStorage.setItem('veyth-loading-logo', value);
+      else localStorage.removeItem('veyth-loading-logo');
+    } catch (_) {}
+    setCustomLoadingLogo(value);
+    if (value && currentUser?.is_superuser) {
+      try { await desktopService.saveSiteSettings({ loading_logo: value }); } catch (_) {}
+    }
+  };
+
   const handleDesktopDrop = async (event, targetFolderId = null) => {
     event.preventDefault();
     event.stopPropagation();
@@ -777,7 +793,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
         title: t(app.i18n),
         icon: app.icon
       })),
-      ...(currentUser?.is_staff ? [{
+      ...(currentUser?.is_staff && adminEnabled ? [{
         kind: 'app',
         key: 'admin',
         title: t(ADMIN_APP.i18n),
@@ -1150,7 +1166,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
             </div>
           );
         })}
-        {currentUser?.is_staff && !appFolders.admin && (() => {
+        {currentUser?.is_staff && adminEnabled && !appFolders.admin && (() => {
           const ip = iconProps('admin');
           return (
           <div
@@ -1333,6 +1349,18 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
             />
             <button type="button" onClick={applyCustomWallpaper}>应用</button>
           </div>
+          <div className="wallpaper-custom-row" style={{ marginTop: 10 }}>
+            <input
+              id="loading-logo-url-input"
+              type="text"
+              placeholder="开机加载 Logo 链接（留空用默认 OJ Logo）"
+              value={customLoadingLogo}
+              onChange={(e) => setCustomLoadingLogo(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') applyLoadingLogo(e.target.value); }}
+            />
+            <button type="button" onClick={() => applyLoadingLogo(customLoadingLogo)}>应用</button>
+            <button type="button" onClick={() => applyLoadingLogo('')}>默认</button>
+          </div>
         </div>
       )}
 
@@ -1407,7 +1435,7 @@ export default function Desktop({ currentUser, onLoginSuccess, onLogout }) {
               <div className="start-menu-section">
                 <div className="start-menu-section-title">{t('desktop.pinned')}</div>
                 <div className="start-menu-grid">
-                  {[...APP_LIST, ...(currentUser?.is_staff ? [ADMIN_APP] : [])].map((app) => {
+                  {[...APP_LIST, ...(currentUser?.is_staff && adminEnabled ? [ADMIN_APP] : [])].map((app) => {
                     const AppIcon = app.icon;
                     return (
                       <button key={app.key} className="start-menu-item" title={app.key === 'messages' ? messageCountError || undefined : undefined} onClick={() => openSearchResult('app', app)}>

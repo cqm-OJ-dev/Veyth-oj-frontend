@@ -79,6 +79,14 @@ export const desktopService = {
   getPreference() {
     return request('/desktop/preference').catch(() => ({ wallpaper: 'default' }));
   },
+  /** 站点设置（公开读：管理平台开关 + 加载动画自定义 Logo） */
+  getSiteSettings() {
+    return request('/site-settings').catch(() => ({ admin_enabled: true, loading_logo: '' }));
+  },
+  /** 保存站点设置（仅 superuser） */
+  saveSiteSettings(patch) {
+    return request('/site-settings', { method: 'PUT', body: JSON.stringify(patch) });
+  },
   /** 保存桌面偏好（壁纸） */
   savePreference(wallpaper) {
     return request('/desktop/preference', {

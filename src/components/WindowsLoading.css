@@ -1,3 +1,4 @@
+/* Windows 11 风格开机加载动画：环形流光圆点 + 中央自定义 Logo */
 .win-loading-screen {
     position: fixed;
     inset: 0;
@@ -6,40 +7,73 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: #0b1a2e;
+    background: radial-gradient(circle at 50% 45%, #102a4c 0%, #0b1a2e 60%, #06101e 100%);
     color: #fff;
     font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
     user-select: none;
 }
 
-.win-loading-spinner {
-    width: 120px;
-    height: 120px;
-    animation: win-spin 1.6s linear infinite;
+/* 环形容器：12 个圆点按圆周分布 */
+.win-loading-ring {
+    position: relative;
+    width: 184px;
+    height: 184px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
-.win-loading-spinner svg { display: block; }
-
-.win-loading-track {
-    fill: none;
-    stroke: rgba(255, 255, 255, .12);
-    stroke-width: 6;
+.win-loading-dot {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 9px;
+    height: 9px;
+    margin: -4.5px 0 0 -4.5px;
+    border-radius: 50%;
+    background: #4cc2ff;
+    opacity: .18;
+    transform: rotate(calc(var(--i) * 30deg)) translateY(-80px);
+    animation: win-dot-glow 1.8s linear infinite;
+    animation-delay: calc(var(--i) * -0.15s);
 }
 
-.win-loading-arc {
-    fill: none;
-    stroke: #4a9eff;
-    stroke-width: 6;
-    stroke-linecap: round;
-    stroke-dasharray: 82 326;
+@keyframes win-dot-glow {
+    0%   { opacity: .16; background: #4cc2ff; box-shadow: none; }
+    55%  { opacity: 1;   background: #ffffff; box-shadow: 0 0 12px 3px rgba(76, 194, 255, .75); }
+    100% { opacity: .16; background: #4cc2ff; box-shadow: none; }
 }
 
-@keyframes win-spin {
-    to { transform: rotate(360deg); }
+/* 中央 Logo 圆盘 */
+.win-loading-center {
+    position: absolute;
+    width: 106px;
+    height: 106px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .96);
+    box-shadow: 0 0 0 2px rgba(76, 194, 255, .35), 0 8px 28px rgba(0, 0, 0, .45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.win-loading-logo {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    padding: 10px;
+}
+
+.win-loading-logo-fallback {
+    font-size: 32px;
+    font-weight: 800;
+    color: #0b1a2e;
+    letter-spacing: 1px;
 }
 
 .win-loading-text {
-    margin-top: 26px;
+    margin-top: 30px;
     font-size: 15px;
     font-weight: 400;
     letter-spacing: 2px;
@@ -56,7 +90,7 @@
     width: 5px;
     height: 5px;
     border-radius: 50%;
-    background: #4a9eff;
+    background: #4cc2ff;
     opacity: .3;
     animation: win-dot 1.2s infinite ease-in-out;
 }
@@ -70,5 +104,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .win-loading-spinner { animation-duration: 3s; }
+    .win-loading-dot { animation-duration: 4s; }
+    .win-loading-dots i { animation: none; opacity: .8; }
 }

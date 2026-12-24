@@ -24,10 +24,24 @@ function AppContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [showFeedbackPrompt, setShowFeedbackPrompt] = useState(false);
   const [settingsReady, setSettingsReady] = useState(false); // 个人设置（含壁纸）加载完成
+  const [adminEnabled, setAdminEnabled] = useState(true); // 站点管理平台开关
 
   useEffect(() => {
     document.title = `${t('app.name')} · ${t('app.subtitle')}`;
   }, [t]);
+
+  // 读取站点设置：自定义加载 Logo 与管理员功能开关（公开接口，未登录也生效）
+  useEffect(() => {
+    let active = true;
+    desktopService.getSiteSettings().then((s) => {
+      if (!active) return;
+      try {
+        localStorage.setItem('veyth-site-loading-logo', s?.loading_logo || '');
+      } catch (_) {}
+      if (typeof s?.admin_enabled === 'boolean') setAdminEnabled(s.admin_enabled);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -100,7 +114,7 @@ function AppContent() {
         {currentUser ? (
           settingsReady ? (
             <Routes>
-              <Route path="/" element={<Desktop language={language} currentUser={currentUser} onLoginSuccess={login} onLogout={logout} />} />
+              <Route path="/" element={<Desktop language={language} currentUser={currentUser} onLoginSuccess={login} onLogout={logout} adminEnabled={adminEnabled} />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           ) : (
